@@ -1,0 +1,125 @@
+'use strict';
+const times=['05–12','12–20','22–31','31–41','42–53'];
+const advice={
+ mouse:'Левая кнопка выделяет. Два быстрых щелчка открывают файл. Правая кнопка показывает меню.',
+ drill:'Печатай по одной букве. На месте точки нажимай пробел. Backspace стирает слева.',
+ pick:'Назови ответ и объясни свой выбор.',ring:'Удерживай кнопку мыши и веди по кругу.',drag:'Зажми, передвинь, отпусти.',ink:'Веди указатель медленно, удерживая кнопку.',
+ order:'Сначала подумай о порядке, потом нажимай.',type:'Поставь курсор туда, где нужна буква.',copy:'Выдели текст. Скопируй. Поставь курсор. Вставь.',
+ search:'Введи важные слова. Прочитай заголовки.',paint:'Сравнивай рисунок по одной строке.',style:'Сравни размер, цвет и толщину букв.',desk:'Открой папку и проверь имя файла.',cell:'Найди столбец по букве и строку по числу.',bot:'Одна стрелка — один шаг. Проверь путь перед пуском.'
+};
+function promptText(t){
+ if(t.kind==='mouse')return t.q+' · '+t.file+(t.next?' → '+t.next:'');
+ return t.q+(t.kind==='desk'?' · '+t.folder+' / '+t.file:t.a&&['drill','type','copy','search','style'].includes(t.kind)?' · '+t.a:'')
+}
+function answer(t){
+ if(t.pairs)return t.pairs.map(p=>p.join(' — ')).join(', ');
+ if(t.kind==='order')return t.items.join(' → ');
+ if(t.kind==='search')return t.need;
+ if(t.kind==='style')return t.opts.split('').map(x=>({s:'крупнее',c:'синий',b:'жирный'})[x]).join(', ');
+ if(['pick','ring','cell'].includes(t.kind))return t.a;
+ if(t.kind==='bot')return robotPath(t);
+ if(t.kind==='type'&&t.start)return 'было «'+t.start+'»';
+ return '';
+}
+function robotPath(t){
+ const queue=[[t.start,'']],seen=new Set([t.start]);
+ while(queue.length){
+  const [p,path]=queue.shift();if(p===t.end)return path;
+  for(const [delta,x] of [[-1,'←'],[1,'→'],[5,'↓'],[-5,'↑']]){
+   const n=p+delta;if(seen.has(n)||n<0||n>24||t.blocks.includes(n)||Math.abs(n%5-p%5)>1)continue;
+   seen.add(n);queue.push([n,path+x])
+  }
+ }
+ throw Error('Нет пути');
+}
+function download(name,content,type){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+function miniArt(value){
+ return '<div class="art">'+[...value].map(x=>'<i style="background:'+colors[Number(x)]+'"></i>').join('')+'</div>';
+}
+function material(role,d,i){
+ const l=info(role,i);let n=0;
+ const content=l.stages.map(s=>{
+  const examples=s.tasks.map(t=>{
+   const v=d[i+'-'+n++];if(!v?.ok)return '';
+   const solution=answer(t);
+   const desc=t.kind==='bot'?'Путь до звезды':t.kind==='type'?'Напечатай ещё раз · '+t.a:promptText(t);
+   const board=t.kind==='bot'?'<div class="art">'+Array.from({length:25},(_,j)=>'<i style="font:20px/24px sans-serif;text-align:center">'+(j===t.start?'🐱':j===t.end?'⭐':t.blocks.includes(j)?'🪨':'')+'</i>').join('')+'</div>':'';
+   return '<li>'+esc(desc)+board+(solution&&t.kind!=='type'?' <strong>'+esc(solution)+'</strong>':'')+(v.art?miniArt(v.art):'')+'</li>'
+  }).join('');
+  if(!examples)return '';
+  return '<section><h2>'+esc(s.title)+'</h2><p>'+esc(advice[s.tasks[0].kind])+'</p><ul>'+examples+'</ul></section>';
+ }).join('');
+ const html='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(l.title)+'</title><style>body{max-width:820px;margin:auto;padding:5%;font:24px/1.5 system-ui;color:#242147;background:#f3f1ff}section{padding:1em;background:white;border-radius:20px;margin:1em 0;break-inside:avoid}h2{margin:0;color:#5639b8}li{margin:12px 0;white-space:pre-wrap}strong{display:block;color:#126557}.art{display:grid;grid-template-columns:repeat(5,24px);width:max-content;border:1px solid #ccc;print-color-adjust:exact}.art i{height:24px;box-shadow:inset 0 0 0 1px #9993}button{padding:12px;font:inherit}@media print{body{font-size:17pt;background:white}button{display:none}}</style><body><button onclick="window.print()">Печать / PDF</button><h1>Космокот · '+esc(l.title)+'</h1>'+content+'<h2>Покажи, чему научился!</h2><p>Выбери одно задание. Объясни его другу и попробуй выполнить без подсказки.</p></body></html>';
+ download(names[role]+' '+(i+1)+' '+l.title+'.html',html,'text/html;charset=utf-8');
+}
+function scoreLine(v){
+ return Math.round(100*(v.typed-v.miss)/v.typed)+' % точности · '+v.duration+' с · '+v.chars+' зн.';
+}
+function practiceStats(d){
+ const rows=Object.entries(d).filter(([k])=>/^practice-[0-3]-[0-7]$/.test(k)).sort((a,b)=>b[1].time-a[1].time);
+ if(!rows.length)return '';
+ return '<h3>Тренажёр печати</h3><ul>'+rows.slice(0,4).map(([k,v])=>{
+  const [,level,n]=k.split('-');return '<li>«'+esc(drillSets[level].lines[n])+'» · '+scoreLine(v)+' · раз '+v.runs+'</li>'
+ }).join('')+'</ul>'
+}
+function dashboard(role,d,i){
+ let tasks=list(role,i),values=tasks.map((_,n)=>d[i+'-'+n]),ok=values.filter(x=>x?.ok),first=ok.filter(x=>!x.errors&&!x.hints).length;
+ const when=Math.max(0,...values.map(x=>x?.time||0));
+ const needs=tasks.map((t,n)=>{
+  const v=values[n];if(!v||(!v.errors&&!v.hints))return '';
+  return '<li>'+esc(promptText(t))+' · ошибок '+v.errors+' · подсказок '+v.hints+'</li>'
+ }).join('');
+ const scores=tasks.map((t,n)=>values[n]?.score?'<li>«'+esc(t.a)+'» · '+scoreLine(values[n].score)+'</li>':'').join('');
+ return '<div class="report"><b>Выполнено '+ok.length+' из '+tasks.length+' · с первой попытки без подсказки '+first+'</b><p>'+(when?'Последнее действие '+new Date(when).toLocaleString('ru-RU'):'Занятие ещё не начато')+'</p>'+
+ (scores?'<b>Печать на уроке</b><ul>'+scores+'</ul>':'')+practiceStats(d)+
+ (needs?'<b>Разобрать вместе</b><ul>'+needs+'</ul>':'')+
+ (ok.length?btn('export','Материал ученику','yellow'):'')+(Object.keys(d).length?btn('json','Отчёт JSON'):'')+'</div>'
+}
+function plan(role,i,d){
+ const l=info(role,i);let n=0;
+ return (window.cabinet?'<p><a class="openLesson" href="#'+role+'/'+i+'" target="_blank" rel="noopener">Открыть урок на этом компьютере</a></p>':'')+'<h1>'+(i+1)+'. '+l.title+'</h1><p><strong>Цель.</strong> '+l.goal+'</p><p><b>00–05 · Встреча.</b> '+l.tip+'</p>'+
+ l.stages.map((s,k)=>{
+  const tasks=s.tasks.map(t=>{
+   const v=d[i+'-'+n++];return '<li>'+(v?.ok?'✓ ':'')+esc(promptText(t))+(answer(t)?' <b>· '+esc(answer(t))+'</b>':'')+'</li>'
+  }).join('');
+  return '<section><h2>'+times[k]+' · '+s.title+'</h2><p>'+s.guide+'</p><details class="key"><summary>Задания и ориентиры</summary><ol>'+tasks+'</ol></details></section>'+
+  (k===1?'<p><b>20–22 · Движение.</b> Встать, потянуться, показать руками команды кота.</p>':k===3?'<p><b>41–42 · Отдых.</b> Посмотреть вдаль, расслабить кисти.</p>':'')
+ }).join('')+'<p><b>53–55 · Итог.</b> Что теперь можешь показать без моей помощи? Какой момент повторим? Посмотрите новую игрушку.</p><p><b>Если осталось время.</b> '+l.challenge+'</p>'
+}
+function teacher(all){
+ let p='moon',i=0;
+ const docMode=!!window.planOnly;
+ const labelRole=k=>names[k];
+ function draw(){
+  const d=all[p],ids=course.routes[p];
+  page((docMode?'<header><b>Космокот · Планы уроков</b></header>':gameHeader('Кабинет учителя',false))+
+  '<article><div class="actions">'+['moon','mars'].map(k=>btn(k,labelRole(k)+' · '+(docMode?'':earned(k,all[k])+' / ')+course.routes[k].length,k===p?'chosen':'')).join('')+btn('print','Печать')+'</div>'+
+  '<details '+(docMode?'open':'')+'><summary>Как провести 55 минут</summary><p>5 минут на знакомство и вход, 45 минут на пять игровых этапов с обсуждением, 3 минуты на две паузы и 2 минуты на итог. Время ориентировочное. Не торопите ребёнка ради завершения этапа.</p><p>Результаты обновляются каждые 12 секунд, пока кабинет открыт. Для проверки выберите планету и урок.</p>
+<p>Понадобятся браузер, русская раскладка, мышь или тачпад, бумага и карандаш. Проверьте звук и масштаб. Читайте вслух. Перед каждой пробой спросите, что изменится, затем предложите проверить и объяснить. На быстрых этапах поменяйтесь ролями или используйте запасное задание. После четырёх заданий дайте ребёнку показать один приём без помощи.</p><p>Луна начинается с диагностики. Если уверенно получается, предложите выполнить другими способами. Марс начинается с четвёртой встречи после знакомства с поиском, кавычками и Monkeytype. Если клавиатура вызывает трудности, перенесите «Секрет клавиш» вперёд через «Все уроки».</p><p>В тренажёре показаны последние результаты для четырёх недавних строк. Точность определяется долей верных вводов, исправления учитываются. Время идёт от первого введённого знака. При повторении сохраняется результат первого выполнения. Нажатие «Подсказка» считается помощью. Устная помощь и прослушивание задания не учитываются. Смотрите на конкретные затруднения. Если похожая ошибка повторяется, начните следующую встречу с двух коротких проб того же действия.</p><p>«Материал ученику» скачивает обычную веб-страницу с выполненными примерами и рисунками. Откройте её и выберите печать для сохранения в PDF. JSON с деталями проверок оставьте себе.</p></details>'+
+  '<div class="teachergrid"><nav>'+ids.map((id,j)=>btn('plan'+j,(j+1)+'. '+info(p,j).title+'<span class="counts"></span>',i===j?'chosen':'')).join('')+'</nav><div><div id="metrics"></div><div id="plan">'+plan(p,i,d)+'</div></div></div><div id="paper"></div></article>','teacher');
+  for(const k of ['moon','mars'])event(k,()=>{p=k;i=0;draw()});
+  $$('nav button').forEach((el,j)=>el.onclick=()=>{i=j;draw();$('#metrics').scrollIntoView({block:'start'})});
+  event('print',()=>{
+   $('#paper').innerHTML='<h2>'+labelRole(p)+'</h2>'+ids.map((_,j)=>'<div class="sheet">'+plan(p,j,d)+'</div>').join('');
+   $$('#paper details').forEach(el=>el.open=true);window.print()
+  });
+  refresh();
+  if(!local&&!docMode)poll=setInterval(async()=>{
+   if(document.hidden)return;
+   try{const res=await api();if(role!=='teacher')return;all=res;refresh()}
+   catch(e){if(role==='teacher')$('#sync').textContent=e.message==='401'?'Войдите снова':'Проверяю связь'}
+  },12000);
+ }
+ function refresh(){
+  if(docMode)return;
+  syncLabel();
+  for(const k of ['moon','mars'])$('#'+k).textContent=labelRole(k)+' · '+earned(k,all[k])+' / '+course.routes[k].length;
+  $$('.counts').forEach((el,j)=>{const done=count(p,all[p],j);el.textContent=done?' · '+done+'/'+list(p,j).length:''});
+  $('#metrics').innerHTML=dashboard(p,all[p],i);
+  event('export',()=>material(p,all[p],i));
+  event('json',()=>download(p+'-progress.json',JSON.stringify({route:p,practice:Object.fromEntries(Object.entries(all[p]).filter(([k])=>k.startsWith('practice-'))),lessons:course.routes[p].map((id,j)=>({id,title:info(p,j).title,tasks:list(p,j).map((t,n)=>({task:promptText(t),result:all[p][j+'-'+n]||null}))}))},null,2),'application/json'));
+ }
+ draw()
+}
