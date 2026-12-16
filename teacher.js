@@ -51,7 +51,7 @@ function material(role,d,i){
   if(!examples)return '';
   return '<section><h2>'+esc(s.title)+'</h2><p>'+esc(advice[s.tasks[0].kind])+'</p><ul>'+examples+'</ul></section>';
  }).join('');
- const html='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(l.title)+'</title><style>body{max-width:820px;margin:auto;padding:5%;font:24px/1.5 system-ui;color:#242147;background:#f3f1ff}section{padding:1em;background:white;border-radius:20px;margin:1em 0;break-inside:avoid}h2{margin:0;color:#5639b8}li{margin:12px 0;white-space:pre-wrap}strong{display:block;color:#126557}.art{display:grid;grid-template-columns:repeat(5,24px);width:max-content;border:1px solid #ccc;print-color-adjust:exact}.art i{height:24px;box-shadow:inset 0 0 0 1px #9993}button{padding:12px;font:inherit}@media print{body{font-size:17pt;background:white}button{display:none}}</style><body><button onclick="window.print()">Печать / PDF</button><h1>Космокот · '+esc(l.title)+'</h1>'+content+'<h2>Покажи, чему научился!</h2><p>Выбери одно задание. Объясни его другу и попробуй выполнить без подсказки.</p></body></html>';
+ const html='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(l.title)+'</title><style>body{max-width:820px;margin:auto;padding:5%;font:24px/1.5 system-ui;color:#242147;background:#f3f1ff}section{padding:1em;background:white;border-radius:20px;margin:1em 0;break-inside:avoid}h2{margin:0;color:#5639b8}li{margin:12px 0;white-space:pre-wrap}strong{display:block;color:#126557}.art{display:grid;grid-template-columns:repeat(5,24px);width:max-content;border:1px solid #ccc;print-color-adjust:exact}.art i{height:24px;box-shadow:inset 0 0 0 1px #9993}button{padding:12px;font:inherit}@media print{body{font-size:17pt;background:white}button{display:none}}</style><body><button onclick="window.print()">Печать / PDF</button><h1>Космокот · '+esc(l.title)+'</h1>'+content+'<section><h2>Памятка</h2><ul>'+l.notes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><h2>Домашняя работа</h2><p><a href="'+homeworkURL(role,i)+'">Выполнить в игре</a></p><ol>'+l.home.map((t,n)=>'<li>'+(d[homeworkKey(i,n)]?.ok?'✓ ':'')+esc(promptText(t))+'</li>').join('')+'</ol></section><h2>Покажи, чему научился!</h2><p>Выбери одно задание. Объясни его другу и попробуй выполнить без подсказки.</p></body></html>';
  download(names[role]+' '+(i+1)+' '+l.title+'.html',html,'text/html;charset=utf-8');
 }
 function scoreLine(v){
@@ -64,6 +64,15 @@ function practiceStats(d){
   const [,level,n]=k.split('-');return '<li>«'+esc(drillSets[level].lines[n])+'» · '+scoreLine(v)+' · раз '+v.runs+'</li>'
  }).join('')+'</ul>'
 }
+function homeworkReport(p,d,i){
+ const l=info(p,i),num=homeCount(p,d,i);
+ const rows=l.home.map((t,n)=>{
+  const v=d[homeworkKey(i,n)];
+  const detail=!v?'Не начато':(v.ok?'Готово':'В работе')+' · ошибок '+v.errors+' · подсказок '+v.hints+(v.score?' · '+scoreLine(v.score):'');
+  return '<li>'+esc(promptText(t))+'<br><b>'+detail+'</b></li>'
+ }).join('');
+ return '<section class="report"><h3>Домашняя работа · '+num+' / 3</h3><ol>'+rows+'</ol></section>'
+}
 function dashboard(role,d,i){
  let tasks=list(role,i),values=tasks.map((_,n)=>d[i+'-'+n]),ok=values.filter(x=>x?.ok),first=ok.filter(x=>!x.errors&&!x.hints).length;
  const when=Math.max(0,...values.map(x=>x?.time||0));
@@ -75,8 +84,9 @@ function dashboard(role,d,i){
  return '<div class="report"><b>Выполнено '+ok.length+' из '+tasks.length+' · с первой попытки без подсказки '+first+'</b><p>'+(when?'Последнее действие '+new Date(when).toLocaleString('ru-RU'):'Занятие ещё не начато')+'</p>'+
  (scores?'<b>Печать на уроке</b><ul>'+scores+'</ul>':'')+practiceStats(d)+
  (needs?'<b>Разобрать вместе</b><ul>'+needs+'</ul>':'')+
- (ok.length?btn('export','Материал ученику','yellow'):'')+(Object.keys(d).length?btn('json','Отчёт JSON'):'')+'</div>'
+ (ok.length||homeCount(role,d,i)?btn('export','Материал ученику','yellow'):'')+(Object.keys(d).length?btn('json','Отчёт JSON'):'')+'</div>'+homeworkReport(role,d,i)
 }
+function homeworkURL(role,i){return 'https://arishkawolf.github.io/kosmokot/#'+role+'/home/'+(i+1)}
 function plan(role,i,d){
  const l=info(role,i);let n=0;
  return (window.cabinet?'<p><a class="openLesson" href="#'+role+'/'+i+'" target="_blank" rel="noopener">Открыть урок на этом компьютере</a></p>':'')+'<h1>'+(i+1)+'. '+l.title+'</h1><p><strong>Цель.</strong> '+l.goal+'</p><p><b>00–05 · Встреча.</b> '+l.tip+'</p>'+
@@ -86,7 +96,7 @@ function plan(role,i,d){
   }).join('');
   return '<section><h2>'+times[k]+' · '+s.title+'</h2><p>'+s.guide+'</p><details class="key"><summary>Задания и ориентиры</summary><ol>'+tasks+'</ol></details></section>'+
   (k===1?'<p><b>20–22 · Движение.</b> Встать, потянуться, показать руками команды кота.</p>':k===3?'<p><b>41–42 · Отдых.</b> Посмотреть вдаль, расслабить кисти.</p>':'')
- }).join('')+'<p><b>53–55 · Итог.</b> Что теперь можешь показать без моей помощи? Какой момент повторим? Посмотрите новую игрушку.</p><p><b>Если осталось время.</b> '+l.challenge+'</p>'
+ }).join('')+'<section><h2>Памятка и домашняя работа</h2><p><a target="_blank" rel="noopener" href="'+homeworkURL(role,i)+'">Открыть домашнюю работу № '+(i+1)+'</a></p><p>'+l.notes.map(esc).join(' ')+'</p><ol>'+l.home.map(t=>'<li>'+esc(promptText(t))+'</li>').join('')+'</ol><p>После урока ребёнок открывает «Домашние задания» и выбирает номер занятия. Три упражнения займут около 5–10 минут. Игра проверяет каждое действие, сохраняет результат первой успешной попытки и разрешает повторить упражнение.</p></section><p><b>53–55 · Итог.</b> Что теперь можешь показать без моей помощи? Какой момент повторим? Посмотрите новую игрушку.</p><p><b>Если осталось время.</b> '+l.challenge+'</p>'
 }
 function teacher(all){
  let p='moon',i=0;
@@ -115,10 +125,10 @@ function teacher(all){
   if(docMode)return;
   syncLabel();
   for(const k of ['moon','mars'])$('#'+k).textContent=labelRole(k)+' · '+earned(k,all[k])+' / '+course.routes[k].length;
-  $$('.counts').forEach((el,j)=>{const done=count(p,all[p],j);el.textContent=done?' · '+done+'/'+list(p,j).length:''});
+  $$('.counts').forEach((el,j)=>{const done=count(p,all[p],j);const hw=homeCount(p,all[p],j);el.textContent=(done?' · '+done+'/'+list(p,j).length:'')+(hw?' · ДЗ '+hw+'/3':'')});
   $('#metrics').innerHTML=dashboard(p,all[p],i);
   event('export',()=>material(p,all[p],i));
-  event('json',()=>download(p+'-progress.json',JSON.stringify({route:p,practice:Object.fromEntries(Object.entries(all[p]).filter(([k])=>k.startsWith('practice-'))),lessons:course.routes[p].map((id,j)=>({id,title:info(p,j).title,tasks:list(p,j).map((t,n)=>({task:promptText(t),result:all[p][j+'-'+n]||null}))}))},null,2),'application/json'));
+  event('json',()=>download(p+'-progress.json',JSON.stringify({route:p,practice:Object.fromEntries(Object.entries(all[p]).filter(([k])=>k.startsWith('practice-'))),lessons:course.routes[p].map((id,j)=>({id,title:info(p,j).title,homework:info(p,j).home.map((t,n)=>({task:promptText(t),result:all[p][homeworkKey(j,n)]||null})),tasks:list(p,j).map((t,n)=>({task:promptText(t),result:all[p][j+'-'+n]||null}))}))},null,2),'application/json'));
  }
  draw()
 }

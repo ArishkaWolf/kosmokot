@@ -103,12 +103,17 @@ function login(p,msg=''){
 async function start(p,t){
  const all=local?Object.fromEntries(['moon','mars'].map(k=>[k,JSON.parse(localStorage.getItem('kosmokot:local:'+k)||'{}')])):await api({},t);
  role=p;token=t;
- if(local)history.replaceState(null,'',location.pathname+'#'+p);
+ if(local)history.replaceState(null,'',location.pathname+'#'+(location.hash.startsWith('#'+p+'/home/')?location.hash.slice(1):p));
  if(!local)sessionStorage.setItem('kosmokot:pilot',JSON.stringify({p,t}));
  if(p==='teacher'){teacher(all);return}
  data=all[p];queue=local?[]:JSON.parse(localStorage.getItem('kosmokot:pending:'+p)||'[]');
  for(const e of queue)data[e.item]=e.value;pump();
- if(!data.look)wardrobe(true);else hub();
+ const path=location.hash.slice(1).split('/');
+ const requested=Number(path[2])-1;
+ if(path[0]===p&&path[1]==='home'&&Number.isInteger(requested)&&course.routes[p][requested]){
+   if(!data.look){wardrobe(true);$('#save').addEventListener('click',()=>recap(requested))}
+   else recap(requested);
+ }else if(!data.look)wardrobe(true);else hub();
 }
 function wardrobe(first=false){
  let {skin=role==='moon'?0:3,toy=0}=data.look||{};
@@ -121,11 +126,36 @@ function wardrobe(first=false){
  event('save',()=>{record('look',{skin,toy});hub()})
  };draw();
 }
+const homeworkKey=(i,n)=>'hw-'+i+'-'+n;
+const homeCount=(p,d,i)=>info(p,i).home.filter((_,n)=>d[homeworkKey(i,n)]?.ok).length;
+function homeworkList(){
+ const ids=course.routes[role];
+ page(gameHeader('Домашние задания')+'<div class="lessonlist">'+ids.map((_,i)=>{
+  const n=homeCount(role,data,i);
+  return btn('hw'+i,(i+1)+'. '+info(role,i).title+'<b>'+(n===3?'✓':n+' / 3')+'</b>',complete(role,data,i)&&n<3?'due':'')
+ }).join('')+'</div>');
+ document.querySelectorAll('.lessonlist button').forEach((el,i)=>el.onclick=()=>recap(i))
+}
+function recap(i){
+ const l=info(role,i),n=homeCount(role,data,i);
+ page(gameHeader('Урок '+(i+1))+'<section class="panel recap"><div class="prompt">'+btn('voice',ico('voice'),'voice')+'<h2>'+esc(l.title)+'</h2></div><ul>'+l.notes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><div class="actions">'+btn('allHW','Все задания')+btn('solveHW',n===3?'Повторить':n?'Продолжить · '+n+'/3':'Домашнее задание','yellow')+'</div></section>');
+ $('#voice').ariaLabel='Послушать памятку';event('voice',()=>say(l.notes.join(' ')));event('allHW',homeworkList);
+ event('solveHW',()=>{lesson=i;step=Math.max(0,l.home.findIndex((_,j)=>!data[homeworkKey(i,j)]?.ok));run(true)})
+}
+function homeResult(){
+ const l=info(role,lesson);
+ const attempts=l.home.map((_,n)=>data[homeworkKey(lesson,n)]);
+ const help=attempts.map((v,n)=>v.errors||v.hints?n+1:0).filter(Boolean);
+ page(gameHeader('Домашняя работа')+'<section class="panel recap"><h2>Готово! 3 из 3</h2><div class="badge">🏅</div>'+
+ (help.length?'<h3>Можно повторить · '+help.join(', ')+'</h3>':'<h3>С первой попытки!</h3>')+
+ '<div class="actions">'+btn('review','Памятка')+btn('go','Готово','yellow')+'</div></section>');
+ event('review',()=>recap(lesson));event('go',hub)
+}
 function hub(){
  const n=course.routes[role].findIndex((_,i)=>!complete(role,data,i));
  const total=earned(role,data),idx=n===-1?course.routes[role].length-1:n;
- page(gameHeader(names[role]+'　★ '+total+' / '+course.routes[role].length,false)+'<section class="split"><div class="preview float">'+cat(data.look.skin,data.look.toy)+'</div><div class="panel"><h3>Урок '+(idx+1)+'</h3><h2>'+info(role,idx).title+'</h2><div class="stack">'+btn('go',n===-1?'Повторить':count(role,data,idx)?'Продолжить':'Начать','yellow')+btn('map','Все уроки')+btn('practice','Тренажёр печати')+'<div class="actions cabinNav">'+btn('toys','Мой кот')+btn('room','Комната')+'</div>'+'</div></div></section>');
- event('go',()=>begin(idx));event('map',mapScreen);event('room',room);event('practice',()=>practice());event('toys',()=>wardrobe());
+ page(gameHeader(names[role]+'　★ '+total+' / '+course.routes[role].length,false)+'<section class="split"><div class="preview float">'+cat(data.look.skin,data.look.toy)+'</div><div class="panel"><h3>Урок '+(idx+1)+'</h3><h2>'+info(role,idx).title+'</h2><div class="stack">'+btn('go',n===-1?'Повторить':count(role,data,idx)?'Продолжить':'Начать','yellow')+btn('map','Все уроки')+btn('homework','Домашние задания','homework')+btn('practice','Тренажёр печати')+'<div class="actions cabinNav">'+btn('toys','Мой кот')+btn('room','Комната')+'</div>'+'</div></div></section>');
+ event('homework',homeworkList);event('go',()=>begin(idx));event('map',mapScreen);event('room',room);event('practice',()=>practice());event('toys',()=>wardrobe());
 }
 function mapScreen(){
  page(gameHeader('Все уроки')+'<div class="lessonlist">'+course.routes[role].map((id,i)=>btn('l'+i,(i+1)+'. '+info(role,i).title+'<b>'+(complete(role,data,i)?'★':count(role,data,i)+' / '+list(role,i).length)+'</b>')).join('')+'</div>');
@@ -134,9 +164,10 @@ function mapScreen(){
 function begin(i){
  lesson=i;step=Math.max(0,list(role,i).findIndex((t,n)=>!solved(data,i,n)));run();
 }
-function run(){
- const stages=info(role,lesson).stages;
- const tasks=list(role,lesson), t=tasks[step],key=lesson+'-'+step;
+function run(home=false){
+ const l=info(role,lesson);
+ const stages=home?[{title:'Дома',tasks:l.home}]:l.stages;
+ const tasks=home?l.home:list(role,lesson), t=tasks[step],key=home?homeworkKey(lesson,step):lesson+'-'+step;
  const stage=stages.findIndex(s=>s.tasks.includes(t));
  const stats={ok:false,errors:data[key]?.errors||0,hints:data[key]?.hints||0};
  const was=complete(role,data,lesson);
@@ -144,7 +175,7 @@ function run(){
  page(gameHeader((lesson+1)+' · '+stages[stage].title)+'<section class="panel game"><div class="meter" aria-label="Ход урока">'+stages.map((s,i)=>'<i class="'+(i<stage?'past':i===stage?'now':'')+'"></i>').join('')+'<b>'+(step+1)+' / '+tasks.length+'</b></div><div class="prompt">'+btn('voice',ico('voice'),'voice')+'<h2>'+esc(t.q)+'</h2></div><div id="task"></div><div class="bar"><span id="status" role="status"></span>'+btn('hint','Подсказка','pale')+btn('check','Проверить','yellow')+'</div></section>');
  active=true;
  const status=$('#status'),check=$('#check'),hint=$('#hint');
- const write=()=>{if(!solved(data,lesson,step))record(key,{...stats})};
+ const write=()=>{if(!data[key]?.ok)record(key,{...stats})};
  function mark(message,art,score){
   if(done||!status.isConnected)return;
   if(message){
@@ -154,6 +185,7 @@ function run(){
   status.textContent=['Верно!','Отлично!','Получилось!','Супер!'][step%4];status.className='ok';
   $('#task').inert=true;hint.remove();check.hidden=false;check.textContent=step===tasks.length-1?'Финиш':'Дальше';check.onclick=()=>{
    step++;
+   if(home){if(step===tasks.length)homeResult();else run(true);return}
    if(step===tasks.length){finish(was);return}
    if(!stages[stage].tasks.includes(tasks[step]))breakScreen(stage);else run()
   };
@@ -166,12 +198,12 @@ function run(){
 function breakScreen(stage){
  const rest=stage===1||stage===3;
  page(gameHeader('Этап '+(stage+1)+' из 5')+'<section class="compact panel"><div class="badge">'+(rest?'🙌':'⭐')+'</div><h2>'+(stage===1?'Встань и потянись':stage===3?'Посмотри вдаль':'Этап пройден!')+'</h2>'+btn('go','Продолжить','yellow')+'</section>');
- event('go',run);
+ event('go',()=>run());
 }
 function finish(was){
  const n=earned(role,data);
- page(gameHeader('Урок пройден')+'<section class="split"><div class="preview float">'+cat(data.look.skin,was?data.look.toy:n)+'</div><div class="panel"><h2>'+(was?'Отличная работа!':'Новая игрушка!')+'</h2><div class="badge">'+(was?'⭐':toys[n])+'</div><div class="actions">'+btn('take',was?'Домой':'Взять','yellow')+btn('decorate','В комнату')+btn('material','Повторить')+'</div></div></section>');
- event('decorate',room);event('take',()=>{if(!was)record('look',{skin:data.look.skin,toy:n});hub()});event('material',()=>begin(lesson));
+ page(gameHeader('Урок пройден')+'<section class="split"><div class="preview float">'+cat(data.look.skin,was?data.look.toy:n)+'</div><div class="panel"><h2>'+(was?'Отличная работа!':'Новая игрушка!')+'</h2><div class="badge">'+(was?'⭐':toys[n])+'</div><div class="actions">'+btn('take',was?'Домой':'Взять','yellow')+btn('decorate','В комнату')+btn('recap','Памятка и задание')+btn('material','Повторить')+'</div></div></section>');
+ event('recap',()=>recap(lesson));event('decorate',room);event('take',()=>{if(!was)record('look',{skin:data.look.skin,toy:n});hub()});event('material',()=>begin(lesson));
 }
 function room(){
  const max=Math.max(data.legacyReward||0,earned(role,data)),unlocked=Math.min(3,Math.floor(max/2));
@@ -242,9 +274,10 @@ function room(){
  function persist(){record('room',{places:places.slice(),wall});render()}
  $$('.wall').forEach((el,i)=>el.onclick=()=>{wall=i;persist()});event('doneRoom',hub);render();
 }
+window.addEventListener('hashchange',()=>location.reload());
 (async()=>{
  if(window.planOnly){teacher({moon:{},mars:{}});return}
- const direct=location.hash.slice(1);
+ const direct=location.hash.slice(1).split('/')[0];
  const saved=!local&&JSON.parse(sessionStorage.getItem('kosmokot:pilot')||'null');
  if(['moon','mars'].includes(direct)&&saved?.p!==direct){login(direct);return}
  if(saved&&!(location.hash==='#teacher'&&saved.p!=='teacher')){

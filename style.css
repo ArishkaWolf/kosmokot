@@ -197,5 +197,11 @@ summary{font-weight:700;cursor:pointer;color:#543aba}
 }
 .openLesson{display:inline-block;background:#6946dc;color:white;border-radius:17px;font-weight:700;text-decoration:none;padding:14px 18px;font-size:21px}
 @media print{.openLesson{display:none}}
+.recap{width:min(850px,100%);display:grid;gap:25px}.recap ul{margin:0;padding:0;display:grid;gap:14px;list-style:none;text-align:left}
+.recap li{padding:16px 21px;background:#f0edff;border-radius:20px;font-size:clamp(22px,2.1vw,30px)}
+.homework,.lessonlist .due{background:#b2f3df;box-shadow:0 5px #69c4a9}
+.split .stack{gap:14px}
+@media(min-width:761px) and (max-height:820px){.split .panel{gap:16px;padding:24px}.stack button{padding-top:10px;padding-bottom:10px;min-height:50px}}
+
 
 header{flex-wrap:wrap}header #send{font-size:20px;margin-left:auto}header .glass{padding:.5em .7em}@media(max-width:760px){header #send{order:5;font-size:19px;min-height:44px}header #sync{font-size:19px}.pilot{max-width:65%}}
