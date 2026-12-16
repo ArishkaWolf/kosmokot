@@ -46,8 +46,7 @@ async function api(body={},tok=token){
  const reply=await r.json();
  if(reply.error)throw Error(String(reply.error));
  return reply;
-}
-function syncLabel(){
+}function syncLabel(){
  const el=$('#sync');if(el)el.textContent=local?'На устройстве':queue.length?(sending?'Сохраняю…':'Жду сеть'):'';
 }
 function record(item,value){
@@ -79,8 +78,7 @@ function landing(){
  if(local)for(const p of Object.keys(names)){
    const saved=JSON.parse(localStorage.getItem('kosmokot:local:'+p)||'{}');
    if(saved.look)$('.route.'+p+' .planet').innerHTML=cat(saved.look.skin);
- }
- for(const p of ['moon','mars','teacher'])event(p,()=>login(p));
+ } for(const p of ['moon','mars','teacher'])event(p,()=>login(p));
 }
 function login(p,msg=''){
  if(local){if(names[p])start(p,'local');else landing();return}
