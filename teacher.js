@@ -123,7 +123,7 @@ function teacher(all){
  }
  function refresh(){
   if(docMode)return;
-  syncLabel();
+  syncLabel();if(!local&&$('#sync'))$('#sync').textContent='Обновлено '+new Date().toLocaleTimeString('ru-RU');
   for(const k of ['moon','mars'])$('#'+k).textContent=labelRole(k)+' · '+earned(k,all[k])+' / '+course.routes[k].length;
   $$('.counts').forEach((el,j)=>{const done=count(p,all[p],j);const hw=homeCount(p,all[p],j);el.textContent=(done?' · '+done+'/'+list(p,j).length:'')+(hw?' · ДЗ '+hw+'/3':'')});
   $('#metrics').innerHTML=dashboard(p,all[p],i);

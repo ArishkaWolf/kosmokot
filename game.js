@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
-const cloud=null;
+const cloud={"url":"https://xntzeuxcmpxycfwzwipx.supabase.co","key":"sb_publishable_pMY_OUuU7d0aNTEo0llAqg_NaVH9Uf2"};
 const app=$('#app'), local=!cloud, names={moon:'Луна',mars:'Марс'};
 const toys=['','🧸','🪁','⚽','🎸','🛹','🎈','🦄','🪀','🦖','🚁','🎺','🎨','🏆','👑','🎲','🎮','🛼','🎻','🦕','🛸','🥁','🎠','🪩','🚂','🧩','🏎️','💎'];
 const icons={home:'<path d="M3 11 12 3 21 11V21H15V14H9V21H3Z"/>',voice:'<path d="M3 9H7L12 4V20L7 15H3Z M16 8Q20 12 16 16M19 4Q26 12 19 20"/>',exit:'<path d="M10 3H3V21H10M8 12H22M16 6L22 12 16 18"/>'};
@@ -69,7 +69,7 @@ setInterval(pump,6000);
 window.addEventListener('beforeunload',e=>{if(queue.length){e.preventDefault();e.returnValue=true}});
 function logout(){
  if(queue.length&&token){pump();return}
- sessionStorage.removeItem('kosmokot:pilot');role=null;token=null;data={};queue=[];
+ if(token&&!local)api({logout:true},token).catch(()=>{});sessionStorage.removeItem('kosmokot:pilot');role=null;token=null;data={};queue=[];
  history.replaceState(null,'',location.pathname);landing();
 }
 function landing(){
@@ -108,6 +108,22 @@ async function start(p,t){
  if(p==='teacher'){teacher(all);return}
  data=all[p];queue=local?[]:JSON.parse(localStorage.getItem('kosmokot:pending:'+p)||'[]');
  for(const e of queue)data[e.item]=e.value;pump();
+ if(!local&&names[p]){
+  const localKey='kosmokot:local:'+p,prior=JSON.parse(localStorage.getItem(localKey)||'null');
+  if(prior?.look&&!localStorage.getItem(localKey+':asked')){
+    page('<section class="panel compact"><h2>Здесь есть старая игра</h2><h3>'+names[p]+'</h3>'+btn('transfer','Перенести мой прогресс','yellow')+btn('fresh','Не переносить')+'</section>');
+    await new Promise(resolve=>{
+     event('fresh',resolve);
+     event('transfer',()=>{
+      for(const [key,value] of Object.entries(prior)){
+       if(!data[key]&&/^(look|room|practice-[0-3]-[0-7]|(hw-)?[0-9]{1,2}-[0-9]{1,2})$/.test(key))record(key,value)
+      }
+      resolve()
+     })
+    });
+    localStorage.setItem(localKey+':asked','1');
+  }
+ }
  const path=location.hash.slice(1).split('/');
  const requested=Number(path[2])-1;
  if(path[0]===p&&path[1]==='home'&&Number.isInteger(requested)&&course.routes[p][requested]){
