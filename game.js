@@ -1,8 +1,162 @@
 'use strict';
+// A single invitation for a single pilot. Only the exercise card can be mirrored.
+const meeting=(()=>{
+ let room=null,busy=false,next=0,offer='',pointer=null,lastEvent='',lastCard=null;
+ const encode=bytes=>btoa(Array.from(bytes,x=>String.fromCharCode(x)).join(''));
+ const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+ const keyFor=s=>crypto.subtle.importKey('raw',bytes(s),'AES-GCM',false,['encrypt','decrypt']);
+ async function call(op,ctx,extra={}){
+  const res=await fetch(cloud.url+'/rest/v1/rpc/kosmokot_live',{method:'POST',headers:{apikey:cloud.key,'Content-Type':'application/json'},body:JSON.stringify({session_key:token,payload:{op,p:ctx.p,id:ctx.id,...extra}}),keepalive:op==='end',signal:AbortSignal.timeout(6000),referrerPolicy:'no-referrer'});
+  if(!res.ok)throw Error();
+  const r=await res.json();if(r.error)throw Error();return r
+ }
+ function hide(){offer='';$('#joinBar')?.remove()}
+ function stop(send=true){
+  const c=room;room=null;hide();next=0;pointer=null;lastEvent='';lastCard=null;
+  if(c&&send)call('end',c).catch(()=>{});
+  if($('#monitor'))$('#monitor').replaceChildren();
+ }
+ function banner(label,button,action){
+  let b=$('#joinBar');
+  if(!b){b=document.createElement('aside');b.id='joinBar';app.before(b)}
+  b.innerHTML='<b id="liveLabel">'+esc(label)+'</b>'+btn('join',button,'yellow');event('join',action)
+ }
+ async function invite(){
+  if(!names[role]||!data.look||document.hidden||$('#code')||Date.now()<next)return;
+  next=Date.now()+3200;
+  const p=role,t=token,r=await call('ask',{p});
+  if(token!==t||room)return;
+  if(!r.id){hide();return}
+  if(r.id===offer)return;
+  offer=r.id;
+  banner('Урок '+r.num+' · Учитель увидит задания и твой ввод','Подключиться',async()=>{
+   if(room||offer!==r.id)return;
+   $('#join').disabled=true;
+   const c={p,id:r.id,num:r.num};
+   try{
+    const reply=await call('join',c);
+    if(!reply.secret||t!==token){hide();return}
+    c.key=await keyFor(reply.secret);
+    if(t!==token||offer!==c.id)return;
+    room=c;pointer=null;lastEvent='';banner('С учителем','Отключиться',()=>stop());
+    begin(c.num-1)
+   }catch{hide();next=0}
+  })
+ }
+ function capture(){
+  const card=$('.game');
+  if(!card||card.querySelector('[type=password]'))return {text:$('.pilot')?.textContent||'Пауза'};
+  if(lastCard!==card){pointer=null;lastEvent='';lastCard=card}
+  const copy=card.cloneNode(true),fields=card.querySelectorAll('input,textarea,select');
+  copy.querySelectorAll('input,textarea,select').forEach((el,i)=>{
+   const f=fields[i];
+   if(el.tagName==='SELECT'){[...el.options].forEach((o,j)=>o.toggleAttribute('selected',j===f.selectedIndex))}
+   else if(el.tagName==='TEXTAREA')el.textContent=f.value.slice(0,200);
+   else el.setAttribute('value',f.value.slice(0,200));
+   if(f===document.activeElement)el.style.outline='4px solid #fc9c32'
+  });
+  copy.querySelectorAll('audio,video,iframe,script,style,object,embed,img').forEach(el=>el.remove());
+  copy.querySelectorAll('#drawing path').forEach(el=>el.setAttribute('d',(el.getAttribute('d')||'').replace(/(\.\d)\d+/g,'$1').slice(-26000)));
+  const html=copy.outerHTML;
+  return {text:$('.pilot')?.textContent+' · '+lastEvent,html:html.length<45000?html:'<h2>'+esc(card.innerText.slice(0,500))+'</h2>',pointer,width:document.documentElement.clientWidth,height:card.offsetHeight}
+ }
+ for(const name of ['pointermove','pointerdown','click','input','contextmenu','wheel'])document.addEventListener(name,e=>{
+  if(!room||room.host)return;
+  const card=e.target.closest?.('.game');if(!card)return;
+  if(lastCard!==card){lastCard=card;pointer=null;lastEvent=''}
+  if(e.clientX!=null&&e.clientX+e.clientY){
+   const b=card.getBoundingClientRect();pointer=[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]
+  }
+  if(name==='click'||name==='contextmenu')lastEvent=(name==='click'?'Щелчок':'Правая кнопка')+' '+(e.target.closest('button')?.innerText||'').slice(0,40);
+  if(name==='input')lastEvent='Ввод · '+e.target.value.slice(0,70);
+  if(name==='wheel')lastEvent='Прокрутка'
+ },{capture:true,passive:true});
+ async function transmit(c){
+  const raw=JSON.stringify(capture());
+  if(raw===c.last&&Date.now()-c.sent<2200)return;
+  const extra={};
+  if(raw!==c.last){
+   const iv=crypto.getRandomValues(new Uint8Array(12));
+   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},c.key,new TextEncoder().encode(raw));
+   extra.frame=encode(iv)+encode(new Uint8Array(cipher))
+  }
+  if(c!==room)return;
+  const r=await call('send',c,extra);if(c!==room)return;
+  if(r.closed){stop(false);return}
+  c.last=raw;c.sent=Date.now();
+  $('#liveLabel').textContent=r.age>9?'Жду учителя…':'С учителем'
+ }
+ function safeCard(markup){
+  // Treat every frame as untrusted even after authenticated transport.
+  const template=document.createElement('template');
+  template.innerHTML=String(markup);
+  for(const node of template.content.querySelectorAll('*')){
+   if(!/^(div|section|h2|h3|p|label|button|b|i|span|input|textarea|select|option|strong|table|tbody|tr|th|td|svg|g|circle|ellipse|rect|path|polyline|text|br|form)$/i.test(node.localName)){
+    node.remove();continue
+   }
+   for(const a of [...node.attributes]){
+    if(!/^(class|id|style|inert|hidden|disabled|readonly|selected|value|placeholder|rows|viewBox|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-dasharray|x|y|width|height|d|cx|cy|rx|ry|r|points|font-size|text-anchor|transform)$/i.test(a.name)||/url\s*\(/i.test(a.value))node.removeAttribute(a.name)
+   }
+  }
+  return template.innerHTML
+ }
+ function display(f){
+  $('#caption').textContent=f.text;
+  const screen=$('#screen');
+  if(!f.html){screen.replaceChildren();screen.style.height='auto';return}
+  if(screen.dataset.width!==String(f.width)){
+   screen.dataset.width=String(f.width);
+   screen.innerHTML='<iframe title="Задание ученика" sandbox="" tabindex="-1" referrerpolicy="no-referrer"></iframe>'
+  }
+  const iframe=screen.firstChild,w=Math.max(300,Math.min(2200,Number(f.width))),h=Math.max(250,Math.min(2400,Number(f.height)+40)),scale=Math.min(1,screen.clientWidth/w);
+  Object.assign(iframe.style,{width:w+'px',height:h+'px',transform:'scale('+scale+')'});
+  screen.style.height=Math.ceil(h*scale)+'px';
+  const css=Array.from(document.styleSheets,s=>Array.from(s.cssRules,r=>r.cssText).join('')).join('');
+  const dot=f.pointer?'<b style="position:absolute;z-index:100;background:#e84062;box-shadow:0 0 0 4px white;width:21px;height:21px;border-radius:50%;left:'+Number(f.pointer[0])*100+'%;top:'+Number(f.pointer[1])*100+'%"></b>':'';
+  iframe.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';form-action \'none\';base-uri \'none\'"><style>'+css+'body{background:transparent!important;min-height:0}#app{min-height:0;display:block;padding:8px}.game{position:relative;margin:0 auto}</style><main id="app">'+safeCard(f.html).replace(/<\/section>$/,()=>dot+'</section>')+'</main>'
+ }
+ async function read(c){
+  const r=await call('read',c,{seq:c.seq});if(c!==room)return;
+  if(r.closed){stop(false);$('#liveState').textContent='Урок завершён';return}
+  $('#liveState').textContent=r.age==null?'Жду подключения ученика':r.age>8?'Связь прервалась · последний кадр':'● Ученик подключён';
+  if(!r.frame)return;
+  const buf=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(r.frame.slice(0,16))},c.key,bytes(r.frame.slice(16)));
+  if(c!==room)return;
+  display(JSON.parse(new TextDecoder().decode(buf)));c.seq=r.seq
+ }
+ async function open(p,i){
+  const c={p,host:true},secret=encode(crypto.getRandomValues(new Uint8Array(32))),t=token;
+  const el=$('#connect');el.disabled=true;$('#liveState').textContent='Открываю…';
+  try{
+   c.key=await keyFor(secret);
+   const r=await call('open',c,{secret,num:i+1});if(!r.id)throw Error();
+   c.id=r.id;
+   if(t!==token||!el.isConnected)return;
+   room=c;
+   $('#monitor').innerHTML='<div class="actions">'+btn('closeRoom','Завершить сессию')+'</div><h3 id="caption"></h3><div id="screen"></div>';
+   $('#liveState').textContent='Жду подключения ученика';
+   event('closeRoom',()=>{stop();$('#liveState').textContent='Сессия завершена';el.disabled=false});
+   $('#liveBox').scrollIntoView({block:'start'})
+  }catch{if(el.isConnected){$('#liveState').textContent='Не удалось подключиться. Попробуйте ещё раз.';el.disabled=false}}
+ }
+ setInterval(async()=>{
+  if(local||!token||busy||typeof cloud==='undefined')return;
+  busy=true;const c=room;
+  try{
+   if(!c)await invite();else if(c.host)await read(c);else await transmit(c)
+  }catch{
+   if(c===room&&c){const label=$(c.host?'#liveState':'#liveLabel');if(label)label.textContent='Проверяю связь…'}
+  }finally{busy=false;if(c?.host&&!room&&$('#connect'))$('#connect').disabled=false}
+ },360);
+ window.addEventListener('pagehide',()=>stop());
+ return {open,stop,connected:()=>!!room}
+})();
+
+'use strict';
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const cloud={"url":"https://xntzeuxcmpxycfwzwipx.supabase.co","key":"sb_publishable_pMY_OUuU7d0aNTEo0llAqg_NaVH9Uf2"};
 const app=$('#app'), local=!cloud, names={moon:'Луна',mars:'Марс'};
-const toys=['','🧸','🪁','⚽','🎸','🛹','🎈','🦄','🪀','🦖','🚁','🎺','🎨','🏆','👑','🎲','🎮','🛼','🎻','🦕','🛸','🥁','🎠','🪩','🚂','🧩','🏎️','💎'];
+const toys=['','🧸','🪁','⚽','🎸','🛹','🎈','🦄','🪀','🦖','🚁','🎺','🎨','🏆','👑','🎲','🎮','🛼','🎻','🦕','🛸','🥁','🎠','🪩','🚂','🧩','🏎️','💎','🪐','🧁','🚀','🏰','🌈'];
 const icons={home:'<path d="M3 11 12 3 21 11V21H15V14H9V21H3Z"/>',voice:'<path d="M3 9H7L12 4V20L7 15H3Z M16 8Q20 12 16 16M19 4Q26 12 19 20"/>',exit:'<path d="M10 3H3V21H10M8 12H22M16 6L22 12 16 18"/>'};
 const ico=k=>'<svg width="32" height="32" viewBox="0 0 25 25" stroke="currentColor" fill="none" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+icons[k]+'</svg>';
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -13,7 +167,7 @@ const info=(role,i)=>course.lessons[course.routes[role][i]];
 const list=(role,i)=>info(role,i).stages.flatMap(s=>s.tasks);
 const solved=(data,i,n)=>!!data[i+'-'+n]?.ok;
 const count=(role,data,i)=>list(role,i).filter((t,n)=>solved(data,i,n)).length;
-const complete=(role,data,i)=>count(role,data,i)===list(role,i).length;
+const complete=(role,data,i)=>i<course.prior[role]||count(role,data,i)===list(role,i).length;
 const earned=(role,data)=>course.routes[role].filter((_,i)=>complete(role,data,i)).length;
 const event=(id,fn)=>{const el=$('#'+id);if(el)el.onclick=fn};
 const randStars=Array.from({length:105},(_,i)=>'<i style="left:'+(i*61.545%100)+'%;top:'+(i*i*3.456%100)+'%;width:'+(i%4+2)+'px"></i>').join('');
@@ -34,13 +188,13 @@ function gameHeader(title,back=true){
 }
 function sendFile(){
  if(!names[role])return;
- download(names[role]+' — прогресс.json',JSON.stringify({format:'kosmokot-2',pilot:role,progress:{...data,version:2}},null,2),'application/json')
+ download(names[role]+' — прогресс.json',JSON.stringify({format:'kosmokot-3',pilot:role,progress:{...data,version:3}},null,2),'application/json')
 }
 async function api(body={},tok=token){
  if(!cloud)throw Error('offline');
  const r=await fetch(cloud.url+'/rest/v1/rpc/kosmokot',{
   method:'POST',headers:{'Content-Type':'application/json',apikey:cloud.key},
-  body:JSON.stringify({payload:body,session_key:tok||''}),signal:AbortSignal.timeout(14000),referrerPolicy:'no-referrer'
+  body:JSON.stringify({payload:{...body,edition:'map'},session_key:tok||''}),signal:AbortSignal.timeout(14000),referrerPolicy:'no-referrer'
  });
  if(!r.ok)throw Error('network');
  const reply=await r.json();
@@ -51,8 +205,8 @@ async function api(body={},tok=token){
 }
 function record(item,value){
  data[item]={...value,time:Date.now()};
- if(local){localStorage.setItem('kosmokot:local:'+role,JSON.stringify(data));return}
- queue.push({item,value});localStorage.setItem('kosmokot:pending:'+role,JSON.stringify(queue));pump();
+ if(local){localStorage.setItem('kosmokot:map:local:'+role,JSON.stringify(data));return}
+ queue.push({item,value});localStorage.setItem('kosmokot:map:pending:'+role,JSON.stringify(queue));pump();
 }
 async function pump(){
  if(sending||!queue.length||!token)return;
@@ -60,7 +214,7 @@ async function pump(){
  try{
   while(queue.length){
    await api({update:queue[0]});
-   queue.shift();localStorage.setItem('kosmokot:pending:'+role,JSON.stringify(queue));
+   queue.shift();localStorage.setItem('kosmokot:map:pending:'+role,JSON.stringify(queue));
   }
  }catch(e){if(e.message==='401'){sessionStorage.removeItem('kosmokot:pilot');token=null;login(role,'Введи код ещё раз')}}
  finally{sending=false;syncLabel()}
@@ -68,20 +222,34 @@ async function pump(){
 setInterval(pump,6000);
 window.addEventListener('beforeunload',e=>{if(queue.length){e.preventDefault();e.returnValue=true}});
 function logout(){
+ liveStop();
  if(queue.length&&token){pump();return}
  if(token&&!local)api({logout:true},token).catch(()=>{});sessionStorage.removeItem('kosmokot:pilot');role=null;token=null;data={};queue=[];
  history.replaceState(null,'',location.pathname);landing();
 }
+function liveStop(){if(typeof meeting!=='undefined')meeting.stop()}
+function friend(blue=false){
+ const fill=blue?'#86caff':'#65dfb5';
+ return '<svg class="friend" viewBox="0 0 220 208" role="img" aria-label="'+(blue?'Лени':'Гриша')+'"><g stroke="#27234e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path fill="#ffb854" d="M37 129 16 107Q16 98 43 94L32 75Q32 69 55 68L46 43Q47 37 74 42L74 17Q76 9 102 26L115 9Q121 5 129 24L152 16L157 39Z"/><path fill="'+fill+'" d="M74 182Q22 187 9 139Q32 158 57 133C8 42 100 8 152 36Q179 50 177 80C229 93 204 148 147 142Q175 210 74 182Z"/><path fill="#fff3c8" stroke="none" d="M91 141Q130 123 143 163Q154 190 96 181Z"/><path fill="'+fill+'" d="M79 164Q42 186 80 197Q107 199 99 180M129 175Q122 206 151 199Q183 197 152 174"/><path fill="#ff966f" d="M63 131Q92 151 148 138L155 153L125 156L111 175L89 152L62 145Z"/><path fill="'+fill+'" d="M73 135Q77 169 99 150M151 146Q189 171 184 135"/><ellipse cx="93" cy="82" rx="14" ry="19" fill="#28244c"/><ellipse cx="150" cy="77" rx="12" ry="17" fill="#28244c"/><g fill="white" stroke="none"><circle cx="98" cy="75" r="6"/><circle cx="153" cy="71" r="5"/></g><ellipse fill="#ff9992" stroke="none" cx="73" cy="109" rx="16" ry="8"/><path d="M111 111Q124 132 153 116M174 101l2 -3M189 103l2 -2" fill="none"/>'+(blue?'<path fill="#ff948c" d="M64 42Q28 51 35 23Q40 9 69 31Q100 4 100 28Q103 49 64 42Z"/>':'')+'</g></svg>'
+}
+function badges(p,d){
+ return course.badges.map((name,k)=>k===0||Array.from({length:4},(_,j)=>complete(p,d,4*(k-1)+j)).every(Boolean)?name:'').filter(Boolean)
+}
+function passport(){
+ const got=badges(role,data);
+ page(gameHeader('Мои значки · '+got.length+' / 9')+'<section class="panel recap"><div class="duo">'+friend()+friend(true)+'</div><h2>Гриша и Лени</h2><p>Помоги нам вернуться домой! Собери 9 значков.</p><div class="badgeGrid">'+course.badges.map((v,i)=>'<div>'+(got.includes(v)?'🏅':'🔒')+' '+v+(i?' · '+(4*i-3)+'–'+i*4:'')+'</div>').join('')+'</div></section>')
+}
 function landing(){
- page('<section class="hero"><div class="lead"><h1>Космокот</h1><h2>Выбери планету</h2><div class="routes">'+
- Object.keys(names).map((p,i)=>btn(p,planet(p)+names[p],'route '+p)).join('')+'</div></div><div class="float">'+cat()+'</div></section><footer>'+(local?'<b>Прогресс на этом устройстве</b>':btn('teacher','Учителю','glass'))+'</footer>','landing');
+ page('<section class="hero"><div class="lead"><h1>Космокот</h1><h3>В гостях у Гриши и Лени</h3><h2>Выбери планету</h2><div class="routes">'+
+ Object.keys(names).map((p,i)=>btn(p,planet(p)+names[p],'route '+p)).join('')+'</div></div><div class="float">'+cat()+'<div class="duo guests">'+friend()+friend(true)+'</div></div></section><footer>'+(local?'<b>Прогресс на этом устройстве</b>':btn('teacher','Учителю','glass'))+'</footer>','landing');
  if(local)for(const p of Object.keys(names)){
-   const saved=JSON.parse(localStorage.getItem('kosmokot:local:'+p)||'{}');
+   const saved=JSON.parse(localStorage.getItem('kosmokot:map:local:'+p)||'{}');
    if(saved.look)$('.route.'+p+' .planet').innerHTML=cat(saved.look.skin);
  } for(const p of ['moon','mars','teacher'])event(p,()=>login(p));
 }
 function login(p,msg=''){
  if(local){if(names[p])start(p,'local');else landing();return}
+ liveStop();
  let adult=p==='teacher';
  page('<section class="panel compact">'+(adult?'':planet(p))+'<h2>'+(adult?'Кабинет учителя':names[p])+'</h2><form><input id="code" type="password" aria-label="Код" placeholder="'+(adult?'Пароль':'Твой код')+'" '+(adult?'autocomplete="current-password"':'maxlength="5" inputmode="numeric" autocomplete="off"')+'><div id="msg" role="status">'+msg+'</div><div class="actions"><button type="button" id="cancel">Назад</button>'+btn('enter','Войти','yellow')+'</div></form></section>');
  event('cancel',()=>{queue=[];landing()});
@@ -101,15 +269,15 @@ function login(p,msg=''){
 
 }
 async function start(p,t){
- const all=local?Object.fromEntries(['moon','mars'].map(k=>[k,JSON.parse(localStorage.getItem('kosmokot:local:'+k)||'{}')])):await api({},t);
+ const all=local?Object.fromEntries(['moon','mars'].map(k=>[k,JSON.parse(localStorage.getItem('kosmokot:map:local:'+k)||'{}')])):await api({},t);
  role=p;token=t;
  if(local)history.replaceState(null,'',location.pathname+'#'+(location.hash.startsWith('#'+p+'/home/')?location.hash.slice(1):p));
  if(!local)sessionStorage.setItem('kosmokot:pilot',JSON.stringify({p,t}));
  if(p==='teacher'){teacher(all);return}
- data=all[p];queue=local?[]:JSON.parse(localStorage.getItem('kosmokot:pending:'+p)||'[]');
+ data=all[p];queue=local?[]:JSON.parse(localStorage.getItem('kosmokot:map:pending:'+p)||'[]');
  for(const e of queue)data[e.item]=e.value;pump();
  if(!local&&names[p]){
-  const localKey='kosmokot:local:'+p,prior=JSON.parse(localStorage.getItem(localKey)||'null');
+  const localKey='kosmokot:map:local:'+p,prior=JSON.parse(localStorage.getItem(localKey)||'null');
   if(prior?.look&&!localStorage.getItem(localKey+':asked')){
     page('<section class="panel compact"><h2>Здесь есть старая игра</h2><h3>'+names[p]+'</h3>'+btn('transfer','Перенести мой прогресс','yellow')+btn('fresh','Не переносить')+'</section>');
     await new Promise(resolve=>{
@@ -133,7 +301,7 @@ async function start(p,t){
 }
 function wardrobe(first=false){
  let {skin=role==='moon'?0:3,toy=0}=data.look||{};
- const max=Math.max(data.legacyReward||0,earned(role,data));
+ const max=Math.max(data.legacyReward||0,data.look?.toy||0,...(data.room?.places||[]).map(x=>x-3),earned(role,data));
  const draw=()=>{
  page(gameHeader(first?'Выбери кота':'Мои игрушки',!first)+'<section class="split"><div class="preview">'+cat(skin,toy)+'</div><div class="panel"><div class="skins">'+[0,1,2,3].map(i=>btn('skin'+i,cat(i),i===skin?'chosen':'')).join('')+'</div>'+
  (first?'':'<div class="toys">'+toys.slice(0,max+1).map((t,i)=>btn('toy'+i,t||'×',i===toy?'chosen':'')).join('')+(max<course.routes[role].length?'<div class="locked">🔒 '+toys[max+1]+'</div>':'')+'</div>')+btn('save',first?'В полёт!':'Готово','yellow')+'</div></section>');
@@ -170,15 +338,18 @@ function homeResult(){
 function hub(){
  const n=course.routes[role].findIndex((_,i)=>!complete(role,data,i));
  const total=earned(role,data),idx=n===-1?course.routes[role].length-1:n;
- page(gameHeader(names[role]+'　★ '+total+' / '+course.routes[role].length,false)+'<section class="split"><div class="preview float">'+cat(data.look.skin,data.look.toy)+'</div><div class="panel"><h3>Урок '+(idx+1)+'</h3><h2>'+info(role,idx).title+'</h2><div class="stack">'+btn('go',n===-1?'Повторить':count(role,data,idx)?'Продолжить':'Начать','yellow')+btn('map','Все уроки')+btn('homework','Домашние задания','homework')+btn('practice','Тренажёр печати')+'<div class="actions cabinNav">'+btn('toys','Мой кот')+btn('room','Комната')+'</div>'+'</div></div></section>');
- event('homework',homeworkList);event('go',()=>begin(idx));event('map',mapScreen);event('room',room);event('practice',()=>practice());event('toys',()=>wardrobe());
+ page(gameHeader(names[role]+'　★ '+total+' / '+course.routes[role].length,false)+'<section class="split"><div class="preview float">'+cat(data.look.skin,data.look.toy)+btn('passport',friend()+'🏅 '+badges(role,data).length+' / 9'+friend(true),'pass')+'</div><div class="panel"><h3>Урок '+(idx+1)+'</h3><h2>'+info(role,idx).title+'</h2><div class="stack">'+btn('go',n===-1?'Повторить':count(role,data,idx)?'Продолжить':'Начать','yellow')+btn('map','Все уроки')+btn('homework','Домашние задания','homework')+btn('practice','Тренажёр печати')+'<div class="actions cabinNav">'+btn('toys','Мой кот')+btn('room','Комната')+'</div>'+'</div></div></section>');
+ event('passport',passport);event('homework',homeworkList);event('go',()=>begin(idx));event('map',mapScreen);event('room',room);event('practice',()=>practice());event('toys',()=>wardrobe());
 }
 function mapScreen(){
- page(gameHeader('Все уроки')+'<div class="lessonlist">'+course.routes[role].map((id,i)=>btn('l'+i,(i+1)+'. '+info(role,i).title+'<b>'+(complete(role,data,i)?'★':count(role,data,i)+' / '+list(role,i).length)+'</b>')).join('')+'</div>');
+ page(gameHeader('Все уроки')+'<div class="lessonlist">'+course.routes[role].map((id,i)=>btn('l'+i,(i+1)+'. '+info(role,i).title+'<b>'+(i<course.prior[role]?'Пройдено ранее':complete(role,data,i)?'★':count(role,data,i)+' / '+list(role,i).length)+'</b>')).join('')+'</div>');
  $$('.lessonlist button').forEach((b,i)=>b.onclick=()=>begin(i));
 }
 function begin(i){
- lesson=i;step=Math.max(0,list(role,i).findIndex((t,n)=>!solved(data,i,n)));run();
+ lesson=i;step=Math.max(0,list(role,i).findIndex((t,n)=>!solved(data,i,n)));
+ const l=info(role,i);
+ page(gameHeader('Урок '+(i+1)+' · '+course.worlds[l.m])+'<section class="panel game intro"><div class="duo">'+friend()+friend(true)+'</div><h2>'+esc(l.title)+'</h2><p>'+esc(l.story)+'</p><div class="actions">'+btn('voice',ico('voice'),'voice')+btn('mission',step?'Продолжить':'За дело!','yellow')+'</div></section>');
+ event('mission',()=>run());event('voice',()=>say(l.story));$('#voice').ariaLabel='Послушать';
 }
 function run(home=false){
  const l=info(role,lesson);
@@ -205,6 +376,10 @@ function run(home=false){
    if(step===tasks.length){finish(was);return}
    if(!stages[stage].tasks.includes(tasks[step]))breakScreen(stage);else run()
   };
+  if(['scene','paint','table','film','slides','build'].includes(t.kind)){
+   check.insertAdjacentHTML('beforebegin',btn('projectFile','Скачать работу','pale'));
+   event('projectFile',()=>saveProject(t))
+  }
   check.focus({preventScroll:true});check.scrollIntoView({block:'nearest'});
  }
  const help=renderTask(t,mark,check);
@@ -212,17 +387,19 @@ function run(home=false){
  $('#voice').ariaLabel='Послушать';event('voice',()=>say(t.q+' '+(t.a&&['type','copy','search','drill'].includes(t.kind)?t.a:t.file||'')));
 }
 function breakScreen(stage){
- const rest=stage===1||stage===3;
- page(gameHeader('Этап '+(stage+1)+' из 5')+'<section class="compact panel"><div class="badge">'+(rest?'🙌':'⭐')+'</div><h2>'+(stage===1?'Встань и потянись':stage===3?'Посмотри вдаль':'Этап пройден!')+'</h2>'+btn('go','Продолжить','yellow')+'</section>');
+ const rest=stage===1,l=info(role,lesson);
+ const phrase=rest?l.rest:stage===2?l.question:l.notes[0];
+ page(gameHeader('Этап '+(stage+1)+' из 4')+'<section class="compact panel game"><div>'+(rest?'🙌':friend(stage===2))+'</div><h2>'+esc(phrase)+'</h2>'+(rest?'':'<p>'+esc(l.notes[stage===0?1:2])+'</p>')+'<div class="actions">'+btn('voice',ico('voice'),'voice')+btn('go','Продолжить','yellow')+'</div></section>');
+ event('voice',()=>say(phrase+(rest?'':' '+l.notes[stage===0?1:2])));$('#voice').ariaLabel='Послушать';
  event('go',()=>run());
 }
 function finish(was){
  const n=earned(role,data);
- page(gameHeader('Урок пройден')+'<section class="split"><div class="preview float">'+cat(data.look.skin,was?data.look.toy:n)+'</div><div class="panel"><h2>'+(was?'Отличная работа!':'Новая игрушка!')+'</h2><div class="badge">'+(was?'⭐':toys[n])+'</div><div class="actions">'+btn('take',was?'Домой':'Взять','yellow')+btn('decorate','В комнату')+btn('recap','Памятка и задание')+btn('material','Повторить')+'</div></div></section>');
+ page(gameHeader('Урок пройден')+'<section class="split"><div class="preview float">'+cat(data.look.skin,was?data.look.toy:n)+'</div><div class="panel"><h2>'+(was?'Отличная работа!':'Новая игрушка!')+'</h2><div class="badge">'+(was?'⭐':toys[n])+'</div><h3>'+(badges(role,data).length===9?'Гриша и Лени дома!':badges(role,data).includes(course.badges[1+info(role,lesson).m])?'🏅 '+course.badges[1+info(role,lesson).m]:'До значка · '+Array.from({length:4},(_,j)=>4*info(role,lesson).m+j).filter(j=>!complete(role,data,j)).length)+'</h3><div class="actions">'+btn('take',was?'Домой':'Взять','yellow')+btn('decorate','В комнату')+btn('recap','Памятка и задание')+btn('material','Повторить')+'</div></div></section>');
  event('recap',()=>recap(lesson));event('decorate',room);event('take',()=>{if(!was)record('look',{skin:data.look.skin,toy:n});hub()});event('material',()=>begin(lesson));
 }
 function room(){
- const max=Math.max(data.legacyReward||0,earned(role,data)),unlocked=Math.min(3,Math.floor(max/2));
+ const max=Math.max(data.legacyReward||0,data.look?.toy||0,...(data.room?.places||[]).map(x=>x-3),earned(role,data)),unlocked=Math.min(3,Math.floor(max/2));
  const decor=['','🪴','💡','📚',...toys.slice(1,max+1)];
  const saved=data.room||{};
  let wall=Math.min(saved.wall||0,unlocked);

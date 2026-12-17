@@ -202,6 +202,42 @@ summary{font-weight:700;cursor:pointer;color:#543aba}
 .homework,.lessonlist .due{background:#b2f3df;box-shadow:0 5px #69c4a9}
 .split .stack{gap:14px}
 @media(min-width:761px) and (max-height:820px){.split .panel{gap:16px;padding:24px}.stack button{padding-top:10px;padding-bottom:10px;min-height:50px}}
+/* Course map and shared lesson */
+.duo,.pass,#joinBar,.setting,.sheetLab{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+.friend{width:clamp(95px,14vw,176px);filter:drop-shadow(0 6px 0 #34206624)}
+.friend+.friend,.pass .friend:last-child{transform:scaleX(-1)}
+.guests{margin-top:-15%;position:relative;gap:0}
+.guests .friend{width:37%}
+.pass{border-radius:60px;background:#fff;margin:-5% auto 0;padding:5px 15px;position:relative}
+.pass .friend{width:clamp(46px,6vw,78px)}
+.intro{max-width:780px;text-align:center}.intro p{max-width:36em;margin:auto;line-height:1.45}
+.badgeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;margin:18px auto}
+.badgeGrid div,.brief{padding:10px 18px;background:#eeedff;border-radius:20px;font-size:clamp(21px,2vw,28px);text-align:center;overflow-wrap:anywhere;white-space:pre-wrap}
+.setting{width:100%;justify-content:space-between;background:#eff3ff;border-radius:18px;padding:12px 20px;max-width:720px}
+.setting select{max-width:100%;font:inherit;color:#2d2754;background:white;border:2px solid #9487da;padding:9px;border-radius:12px;min-width:150px}
+.crossed{background:#ffdfdf;text-decoration:line-through}
+.crop{width:110px;height:110px;overflow:hidden;font-size:154px;line-height:1.4;display:flex;align-items:center;background:#d6f7ee;border-radius:18px}
+.poster,.cinema{padding:12px;border-radius:24px;width:min(460px,100%);background:#dbf6ed;text-align:center;line-height:1.14;overflow-wrap:anywhere}
+.poster>div:first-child,.cinema{font-size:76px}.poster.big{padding:44px 18px}.cinema{background:#33295f;font-size:98px}
+#task input{max-width:100%}.sheetLab table{border-collapse:collapse}.sheetLab td,.sheetLab th{border:2px solid #d6cff1;padding:6px 9px;text-align:center;font-size:clamp(20px,2.4vw,27px)}.sheetLab th{background:#efedff}
+.sheetLab #cells input{width:100px;padding:4px;font-size:25px;border-radius:10px}
+#chart{max-width:360px;display:grid;place-items:center}
+.world{width:270px;height:248px;perspective:760px;display:grid;place-items:center;background:linear-gradient(#e9f4ff 75%,#c6c6fb 75%);border-radius:20px}
+#model{transform-style:preserve-3d;transition:transform .4s;position:relative}
+#model i{position:absolute;top:0;left:0;border:1px solid #45357788}
+#joinBar{position:sticky;top:0;background:#11595a;color:#fff;padding:10px 18px;font-size:22px;z-index:90;text-align:center}
+#joinBar button{padding:7px 15px;min-height:44px}
+#joinBar+main{min-height:calc(100vh - 68px)}
+#screen{position:relative;overflow:hidden;min-width:0;background:#ded9fa;border-radius:18px}
+#screen iframe{pointer-events:none;position:absolute;transform-origin:top left;top:0;left:0;border:0}
+#liveBox{background:#f0f9f8;padding:18px;border-radius:22px;margin-bottom:16px}
+#liveBox p{font-size:20px}#monitor h3{margin:18px 0;font-size:22px;overflow-wrap:anywhere}
+.teachergrid>div{min-width:0}#monitor .actions{margin-top:14px}
+#liveState{color:#136659}
+#task,#task>*{min-width:0;max-width:100%}
+@media(max-width:760px){.pass{gap:4px;font-size:20px;min-width:195px;left:50%;transform:translateX(-50%);margin:0}.pass:enabled:hover{transform:translateX(-50%)}.setting{padding:9px;justify-content:center}#joinBar{font-size:20px}.guests{display:none}.intro .friend{width:95px}}
+@media print{#liveBox,#joinBar{display:none}}
+
 
 
 header{flex-wrap:wrap}header #send{font-size:20px;margin-left:auto}header .glass{padding:.5em .7em}@media(max-width:760px){header #send{order:5;font-size:19px;min-height:44px}header #sync{font-size:19px}.pilot{max-width:65%}}

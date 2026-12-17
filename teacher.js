@@ -1,5 +1,5 @@
 'use strict';
-const times=['05–12','12–20','22–31','31–41','42–53'];
+const times=['03–11','11–20','22–32','32–43'];
 const advice={
  mouse:'Левая кнопка выделяет. Два быстрых щелчка открывают файл. Правая кнопка показывает меню.',
  drill:'Печатай по одной букве. На месте точки нажимай пробел. Backspace стирает слева.',
@@ -12,6 +12,7 @@ function promptText(t){
  return t.q+(t.kind==='desk'?' · '+t.folder+' / '+t.file:t.a&&['drill','type','copy','search','style'].includes(t.kind)?' · '+t.a:'')
 }
 function answer(t){
+ if(labKey(t))return labKey(t);
  if(t.pairs)return t.pairs.map(p=>p.join(' — ')).join(', ');
  if(t.kind==='order')return t.items.join(' → ');
  if(t.kind==='search')return t.need;
@@ -49,7 +50,7 @@ function material(role,d,i){
    return '<li>'+esc(desc)+board+(solution&&t.kind!=='type'?' <strong>'+esc(solution)+'</strong>':'')+(v.art?miniArt(v.art):'')+'</li>'
   }).join('');
   if(!examples)return '';
-  return '<section><h2>'+esc(s.title)+'</h2><p>'+esc(advice[s.tasks[0].kind])+'</p><ul>'+examples+'</ul></section>';
+  return '<section><h2>'+esc(s.title)+'</h2><p>'+esc(advice[s.tasks[0].kind]||l.notes[Math.min(2,l.stages.indexOf(s))])+'</p><ul>'+examples+'</ul></section>';
  }).join('');
  const html='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(l.title)+'</title><style>body{max-width:820px;margin:auto;padding:5%;font:24px/1.5 system-ui;color:#242147;background:#f3f1ff}section{padding:1em;background:white;border-radius:20px;margin:1em 0;break-inside:avoid}h2{margin:0;color:#5639b8}li{margin:12px 0;white-space:pre-wrap}strong{display:block;color:#126557}.art{display:grid;grid-template-columns:repeat(5,24px);width:max-content;border:1px solid #ccc;print-color-adjust:exact}.art i{height:24px;box-shadow:inset 0 0 0 1px #9993}button{padding:12px;font:inherit}@media print{body{font-size:17pt;background:white}button{display:none}}</style><body><button onclick="window.print()">Печать / PDF</button><h1>Космокот · '+esc(l.title)+'</h1>'+content+'<section><h2>Памятка</h2><ul>'+l.notes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><h2>Домашняя работа</h2><p><a href="'+homeworkURL(role,i)+'">Выполнить в игре</a></p><ol>'+l.home.map((t,n)=>'<li>'+(d[homeworkKey(i,n)]?.ok?'✓ ':'')+esc(promptText(t))+'</li>').join('')+'</ol></section><h2>Покажи, чему научился!</h2><p>Выбери одно задание. Объясни его другу и попробуй выполнить без подсказки.</p></body></html>';
  download(names[role]+' '+(i+1)+' '+l.title+'.html',html,'text/html;charset=utf-8');
@@ -81,7 +82,7 @@ function dashboard(role,d,i){
   return '<li>'+esc(promptText(t))+' · ошибок '+v.errors+' · подсказок '+v.hints+'</li>'
  }).join('');
  const scores=tasks.map((t,n)=>values[n]?.score?'<li>«'+esc(t.a)+'» · '+scoreLine(values[n].score)+'</li>':'').join('');
- return '<div class="report"><b>Выполнено '+ok.length+' из '+tasks.length+' · с первой попытки без подсказки '+first+'</b><p>'+(when?'Последнее действие '+new Date(when).toLocaleString('ru-RU'):'Занятие ещё не начато')+'</p>'+
+ return '<div class="report"><b>Выполнено '+ok.length+' из '+tasks.length+' · с первой попытки без подсказки '+first+'</b><p>'+(when?'Последнее действие '+new Date(when).toLocaleString('ru-RU'):i<course.prior[role]?'Пройдено ранее · без оценок':'Занятие ещё не начато')+'</p>'+
  (scores?'<b>Печать на уроке</b><ul>'+scores+'</ul>':'')+practiceStats(d)+
  (needs?'<b>Разобрать вместе</b><ul>'+needs+'</ul>':'')+
  (ok.length||homeCount(role,d,i)?btn('export','Материал ученику','yellow'):'')+(Object.keys(d).length?btn('json','Отчёт JSON'):'')+'</div>'+homeworkReport(role,d,i)
@@ -89,31 +90,35 @@ function dashboard(role,d,i){
 function homeworkURL(role,i){return 'https://arishkawolf.github.io/kosmokot/#'+role+'/home/'+(i+1)}
 function plan(role,i,d){
  const l=info(role,i);let n=0;
- return (window.cabinet?'<p><a class="openLesson" href="#'+role+'/'+i+'" target="_blank" rel="noopener">Открыть урок на этом компьютере</a></p>':'')+'<h1>'+(i+1)+'. '+l.title+'</h1><p><strong>Цель.</strong> '+l.goal+'</p><p><b>00–05 · Встреча.</b> '+l.tip+'</p>'+
+ return (window.cabinet?'<p><a class="openLesson" href="#'+role+'/'+i+'" target="_blank" rel="noopener">Открыть урок на этом компьютере</a></p>':'')+'<h3>Модуль '+(l.m+1)+' · '+course.worlds[l.m]+'</h3>'+(window.sources?'<p><a target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/'+window.sources[i]+'">Сценарий, презентация и заготовки</a></p>':'')+'<h1>'+(i+1)+'. '+l.title+'</h1><p><strong>Цель.</strong> '+l.goal+'</p><p><b>00–03 · Встреча.</b> '+l.tip+'</p>'+
  l.stages.map((s,k)=>{
   const tasks=s.tasks.map(t=>{
    const v=d[i+'-'+n++];return '<li>'+(v?.ok?'✓ ':'')+esc(promptText(t))+(answer(t)?' <b>· '+esc(answer(t))+'</b>':'')+'</li>'
   }).join('');
   return '<section><h2>'+times[k]+' · '+s.title+'</h2><p>'+s.guide+'</p><details class="key"><summary>Задания и ориентиры</summary><ol>'+tasks+'</ol></details></section>'+
-  (k===1?'<p><b>20–22 · Движение.</b> Встать, потянуться, показать руками команды кота.</p>':k===3?'<p><b>41–42 · Отдых.</b> Посмотреть вдаль, расслабить кисти.</p>':'')
- }).join('')+'<section><h2>Памятка и домашняя работа</h2><p><a target="_blank" rel="noopener" href="'+homeworkURL(role,i)+'">Открыть домашнюю работу № '+(i+1)+'</a></p><p>'+l.notes.map(esc).join(' ')+'</p><ol>'+l.home.map(t=>'<li>'+esc(promptText(t))+'</li>').join('')+'</ol><p>После урока ребёнок открывает «Домашние задания» и выбирает номер занятия. Три упражнения займут около 5–10 минут. Игра проверяет каждое действие, сохраняет результат первой успешной попытки и разрешает повторить упражнение.</p></section><p><b>53–55 · Итог.</b> Что теперь можешь показать без моей помощи? Какой момент повторим? Посмотрите новую игрушку.</p><p><b>Если осталось время.</b> '+l.challenge+'</p>'
+  (k===1?'<p><b>20–22 · Движение.</b> '+l.rest+'</p>':'')
+ }).join('')+'<section><h2>Памятка и домашняя работа</h2><p><a target="_blank" rel="noopener" href="'+homeworkURL(role,i)+'">Открыть домашнюю работу № '+(i+1)+'</a></p><p>'+l.notes.map(esc).join(' ')+'</p><ol>'+l.home.map(t=>'<li>'+esc(promptText(t))+'</li>').join('')+'</ol><p>После урока ребёнок открывает «Домашние задания» и выбирает номер занятия. Три упражнения займут около 5–10 минут. Игра проверяет каждое действие, сохраняет результат первой успешной попытки и разрешает повторить упражнение.</p></section><p><b>43–45 · Итог.</b> '+esc(l.question)+' Что теперь можешь показать без моей помощи? Какой момент повторим? Посмотрите новую игрушку.</p><p><b>Если осталось время.</b> '+l.challenge+'</p>'
 }
 function teacher(all){
  let p='moon',i=0;
+ const choose=k=>Math.max(course.prior[k],course.routes[k].findIndex((_,j)=>!complete(k,all[k],j)));
+ i=choose(p);
  const docMode=!!window.planOnly;
  const labelRole=k=>names[k];
  function draw(){
+  if(!local&&typeof meeting!=='undefined')meeting.stop();
   const d=all[p],ids=course.routes[p];
   page((docMode?'<header><b>Космокот · Планы уроков</b></header>':gameHeader('Кабинет учителя',false))+
   '<article><div class="actions">'+['moon','mars'].map(k=>btn(k,labelRole(k)+' · '+(docMode?'':earned(k,all[k])+' / ')+course.routes[k].length,k===p?'chosen':'')).join('')+btn('print','Печать')+'</div>'+
-  '<details '+(docMode?'open':'')+'><summary>Как провести 55 минут</summary><p>5 минут на знакомство и вход, 45 минут на пять игровых этапов с обсуждением, 3 минуты на две паузы и 2 минуты на итог. Время ориентировочное. Не торопите ребёнка ради завершения этапа.</p><p>Результаты обновляются каждые 12 секунд, пока кабинет открыт. Для проверки выберите планету и урок.</p><p>Понадобятся браузер, русская раскладка, мышь или тачпад, бумага и карандаш. Проверьте звук и масштаб. Читайте вслух. Перед каждой пробой спросите, что изменится, затем предложите проверить и объяснить. На быстрых этапах поменяйтесь ролями или используйте запасное задание. После четырёх заданий дайте ребёнку показать один приём без помощи.</p><p>Луна начинается с диагностики. Если уверенно получается, предложите выполнить другими способами. Марс начинается с четвёртой встречи после знакомства с поиском, кавычками и Monkeytype. Если клавиатура вызывает трудности, перенесите «Секрет клавиш» вперёд через «Все уроки».</p><p>В тренажёре показаны последние результаты для четырёх недавних строк. Точность определяется долей верных вводов, исправления учитываются. Время идёт от первого введённого знака. При повторении сохраняется результат первого выполнения. Нажатие «Подсказка» считается помощью. Устная помощь и прослушивание задания не учитываются. Смотрите на конкретные затруднения. Если похожая ошибка повторяется, начните следующую встречу с двух коротких проб того же действия.</p><p>«Материал ученику» скачивает обычную веб-страницу с выполненными примерами и рисунками. Откройте её и выберите печать для сохранения в PDF. JSON с деталями проверок оставьте себе.</p></details>'+
-  '<div class="teachergrid"><nav>'+ids.map((id,j)=>btn('plan'+j,(j+1)+'. '+info(p,j).title+'<span class="counts"></span>',i===j?'chosen':'')).join('')+'</nav><div><div id="metrics"></div><div id="plan">'+plan(p,i,d)+'</div></div></div><div id="paper"></div></article>','teacher');
-  for(const k of ['moon','mars'])event(k,()=>{p=k;i=0;draw()});
-  $$('nav button').forEach((el,j)=>el.onclick=()=>{i=j;draw();$('#metrics').scrollIntoView({block:'start'})});
+  '<details '+(docMode?'open':'')+'><summary>Как провести 45 минут</summary><p>3 минуты на встречу и домашнее задание, 8 на разминку, 9 на освоение приёма, 2 на движение, 10 на миссию, 11 на собственный проект и 2 на итог. Время включает обсуждение и работу с учителем. Домашнее задание выполняется отдельно.</p><p>Результаты обновляются каждые 12 секунд, пока кабинет открыт. Для проверки выберите планету и урок.</p><p>Понадобятся браузер, русская раскладка, мышь или тачпад, бумага и карандаш. Проверьте звук и масштаб. Читайте вслух. Перед каждой пробой спросите, что изменится, затем предложите проверить и объяснить. На быстрых этапах поменяйтесь ролями или используйте запасное задание. После четырёх заданий дайте ребёнку показать один приём без помощи.</p><p>Луна начинает с № 3, Марс с № 4. В первой встрече напомните легенду. На чердаке Гриша и Лени открыли коробку и попали в Интернет. Космокот помогает им собрать 9 значков для возвращения. Первый даётся на старте, следующие восемь за модули. В начале занятия на Луне проверьте пробел, щелчок и меню. На Марсе вспомните кавычки и предложите строку из тренажёра.</p><p>Общая сессия показывает только карточку задания в игре. Для внешних редакторов понадобится отдельная демонстрация окна. Открывайте учебные копии вместе со взрослым, без ввода паролей на глазах у зрителя. Проверка внешнего проекта и устного ответа остаётся за учителем.</p><p>В тренажёре показаны последние результаты для четырёх недавних строк. Точность определяется долей верных вводов, исправления учитываются. Время идёт от первого введённого знака. При повторении сохраняется результат первого выполнения. Нажатие «Подсказка» считается помощью. Устная помощь и прослушивание задания не учитываются. Смотрите на конкретные затруднения. Если похожая ошибка повторяется, начните следующую встречу с двух коротких проб того же действия.</p><p>«Материал ученику» скачивает обычную веб-страницу с выполненными примерами и рисунками. Откройте её и выберите печать для сохранения в PDF. JSON с деталями проверок оставьте себе.</p></details>'+
+  '<div class="teachergrid"><nav>'+ids.map((id,j)=>btn('plan'+j,(j+1)+'. '+info(p,j).title+'<span class="counts">'+(j<course.prior[p]?' · ранее':'')+'</span>',i===j?'chosen':'')).join('')+'</nav><div>'+(!local&&!docMode?'<section id="liveBox"><div class="actions">'+btn('connect','Открыть сессию · '+names[p]+' · № '+(i+1),'yellow')+'<b id="liveState"></b></div><div id="monitor"></div><p>Ребёнок входит на свою планету и нажимает «Подключиться». Смена урока или планеты закроет сессию.</p></section>':'')+'<div id="metrics"></div><div id="plan">'+plan(p,i,d)+'</div></div></div><div id="paper"></div></article>','teacher');
+  for(const k of ['moon','mars'])event(k,()=>{p=k;i=choose(k);draw()});
+  $$('nav button').forEach((el,j)=>el.onclick=()=>{i=j;draw();($('#liveBox')||$('#metrics')).scrollIntoView({block:'start'})});
   event('print',()=>{
    $('#paper').innerHTML='<h2>'+labelRole(p)+'</h2>'+ids.map((_,j)=>'<div class="sheet">'+plan(p,j,d)+'</div>').join('');
    $$('#paper details').forEach(el=>el.open=true);window.print()
   });
+  event('connect',()=>meeting.open(p,i));
   refresh();
   if(!local&&!docMode)poll=setInterval(async()=>{
    if(document.hidden)return;
@@ -125,7 +130,7 @@ function teacher(all){
   if(docMode)return;
   syncLabel();if(!local&&$('#sync'))$('#sync').textContent='Обновлено '+new Date().toLocaleTimeString('ru-RU');
   for(const k of ['moon','mars'])$('#'+k).textContent=labelRole(k)+' · '+earned(k,all[k])+' / '+course.routes[k].length;
-  $$('.counts').forEach((el,j)=>{const done=count(p,all[p],j);const hw=homeCount(p,all[p],j);el.textContent=(done?' · '+done+'/'+list(p,j).length:'')+(hw?' · ДЗ '+hw+'/3':'')});
+  $$('.counts').forEach((el,j)=>{const done=count(p,all[p],j);const hw=homeCount(p,all[p],j);el.textContent=(j<course.prior[p]?' · ранее':'')+(done?' · '+done+'/'+list(p,j).length:'')+(hw?' · ДЗ '+hw+'/3':'')});
   $('#metrics').innerHTML=dashboard(p,all[p],i);
   event('export',()=>material(p,all[p],i));
   event('json',()=>download(p+'-progress.json',JSON.stringify({route:p,practice:Object.fromEntries(Object.entries(all[p]).filter(([k])=>k.startsWith('practice-'))),lessons:course.routes[p].map((id,j)=>({id,title:info(p,j).title,homework:info(p,j).home.map((t,n)=>({task:promptText(t),result:all[p][homeworkKey(j,n)]||null})),tasks:list(p,j).map((t,n)=>({task:promptText(t),result:all[p][j+'-'+n]||null}))}))},null,2),'application/json'));
