@@ -228,16 +228,32 @@ function logout(){
  history.replaceState(null,'',location.pathname);landing();
 }
 function liveStop(){if(typeof meeting!=='undefined')meeting.stop()}
-function friend(blue=false){
- const fill=blue?'#86caff':'#65dfb5';
- return '<svg class="friend" viewBox="0 0 220 208" role="img" aria-label="'+(blue?'Лени':'Гриша')+'"><g stroke="#27234e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path fill="#ffb854" d="M37 129 16 107Q16 98 43 94L32 75Q32 69 55 68L46 43Q47 37 74 42L74 17Q76 9 102 26L115 9Q121 5 129 24L152 16L157 39Z"/><path fill="'+fill+'" d="M74 182Q22 187 9 139Q32 158 57 133C8 42 100 8 152 36Q179 50 177 80C229 93 204 148 147 142Q175 210 74 182Z"/><path fill="#fff3c8" stroke="none" d="M91 141Q130 123 143 163Q154 190 96 181Z"/><path fill="'+fill+'" d="M79 164Q42 186 80 197Q107 199 99 180M129 175Q122 206 151 199Q183 197 152 174"/><path fill="#ff966f" d="M63 131Q92 151 148 138L155 153L125 156L111 175L89 152L62 145Z"/><path fill="'+fill+'" d="M73 135Q77 169 99 150M151 146Q189 171 184 135"/><ellipse cx="93" cy="82" rx="14" ry="19" fill="#28244c"/><ellipse cx="150" cy="77" rx="12" ry="17" fill="#28244c"/><g fill="white" stroke="none"><circle cx="98" cy="75" r="6"/><circle cx="153" cy="71" r="5"/></g><ellipse fill="#ff9992" stroke="none" cx="73" cy="109" rx="16" ry="8"/><path d="M111 111Q124 132 153 116M174 101l2 -3M189 103l2 -2" fill="none"/>'+(blue?'<path fill="#ff948c" d="M64 42Q28 51 35 23Q40 9 69 31Q100 4 100 28Q103 49 64 42Z"/>':'')+'</g></svg>'
+function friend(leni=false){
+ const name=leni?'Лени':'Гриша';
+ const face=leni?
+ '<path fill="#7175cc" d="M66 132Q13 127 24 93Q29 84 34 99Q39 83 44 99Q56 93 51 107L82 107M146 122Q188 80 192 127Q202 154 175 168L154 148"/>'+
+ '<path fill="#873daa" d="M64 104Q115 85 155 108L170 164Q161 202 118 188L100 189Q50 206 54 158Z"/>'+
+ '<path fill="#bfadec" d="M59 106L72 98L94 142H138L147 101L161 104L153 166Q120 191 80 163Z"/>'+
+ '<path fill="#8d8ae7" d="M53 98Q20 49 82 25L75 14L99 19L103 6L118 19Q180 17 184 75Q194 132 120 135Q77 133 53 98Z"/>'+
+ '<path fill="#e2e5fc" stroke="none" d="M114 57Q141 33 170 63Q192 101 141 122Q104 136 71 107Q43 81 72 57Q92 39 114 57"/>'+
+ '<path stroke="#7064bf" stroke-width="26" d="M63 89L89 73M145 73L170 87"/><path fill="#343066" d="M103 88Q114 84 127 88Q117 106 103 88"/><path fill="none" d="M105 105Q115 114 126 104"/>'+
+ '<g fill="#32254a"><circle cx="87" cy="73" r="11"/><circle cx="144" cy="73" r="11"/></g><g stroke="none" fill="white"><circle cx="91" cy="69" r="4.7"/><circle cx="148" cy="69" r="4.7"/></g><circle cx="116" cy="157" r="13" fill="#ffda59"/>':
+ '<path fill="#42316f" d="M52 136L22 112L39 97L19 74L45 68L28 46L60 43L59 18L89 27L105 9L125 36"/>'+
+ '<path fill="#ff566d" d="M74 182Q22 187 9 139Q32 158 57 133C8 42 100 8 152 36Q179 50 177 80C229 93 204 148 147 142Q175 210 74 182Z"/>'+
+ '<path fill="#3956ce" d="M57 115Q92 147 155 133L169 178Q126 199 63 178Z"/><path fill="#8bacff" d="M59 122L39 148L58 159L77 137M151 138Q190 169 188 130L167 122Z"/>'+
+ '<path fill="#303273" d="M79 176Q49 191 74 198L99 197L100 180M129 180Q122 206 151 199Q183 197 152 174"/><path fill="#ffca55" d="M63 123Q96 140 151 139L115 169Z"/>'+
+ '<ellipse cx="93" cy="74" rx="24" ry="27" fill="white"/><ellipse cx="148" cy="71" rx="22" ry="25" fill="white"/><circle cx="98" cy="79" r="12" fill="#28244c"/><circle cx="152" cy="75" r="11" fill="#28244c"/><g fill="white" stroke="none"><circle cx="102" cy="74" r="5"/><circle cx="156" cy="71" r="5"/></g><ellipse fill="#ff9992" stroke="none" cx="70" cy="109" rx="15" ry="8"/><path d="M111 111Q124 132 153 116M174 101l2 -3M189 103l2 -2" fill="none"/>';
+ return '<svg class="friend" viewBox="0 0 220 208" role="img" aria-label="'+name+'"><g stroke="#27234e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">'+face+'</g></svg>'
 }
 function badges(p,d){
  return course.badges.map((name,k)=>k===0||Array.from({length:4},(_,j)=>complete(p,d,4*(k-1)+j)).every(Boolean)?name:'').filter(Boolean)
 }
+function pieces(l,k){
+ return '<div class="pieces" aria-label="Части предмета"><span>'+l.supply+'</span>'+[0,1,2,3].map(i=>'<i class="'+(i<k?'filled':'')+'"></i>').join('')+'<b>'+k+' / 4</b></div>'
+}
 function passport(){
  const got=badges(role,data);
- page(gameHeader('Мои значки · '+got.length+' / 9')+'<section class="panel recap"><div class="duo">'+friend()+friend(true)+'</div><h2>Гриша и Лени</h2><p>Помоги нам вернуться домой! Собери 9 значков.</p><div class="badgeGrid">'+course.badges.map((v,i)=>'<div>'+(got.includes(v)?'🏅':'🔒')+' '+v+(i?' · '+(4*i-3)+'–'+i*4:'')+'</div>').join('')+'</div></section>')
+ page(gameHeader('Мои значки · '+got.length+' / 9')+'<section class="panel recap"><div class="duo">'+friend()+friend(true)+'</div><h2>Гриша и Лени</h2><p>Помоги нам вернуться домой! Собери 9 значков.</p><div class="badgeGrid">'+course.badges.map((v,i)=>'<div>'+(got.includes(v)?'🏅':'🔒')+' '+v+(i?' · '+(4*i-3)+'–'+i*4+'<p>'+Array.from({length:4},(_,j)=>{const a=(i-1)*4+j;return complete(role,data,a)?info(role,a).supply:'▫️'}).join(' ')+'</p>':'')+'</div>').join('')+'</div></section>')
 }
 function landing(){
  page('<section class="hero"><div class="lead"><h1>Космокот</h1><h3>В гостях у Гриши и Лени</h3><h2>Выбери планету</h2><div class="routes">'+
@@ -348,7 +364,7 @@ function mapScreen(){
 function begin(i){
  lesson=i;step=Math.max(0,list(role,i).findIndex((t,n)=>!solved(data,i,n)));
  const l=info(role,i);
- page(gameHeader('Урок '+(i+1)+' · '+course.worlds[l.m])+'<section class="panel game intro"><div class="duo">'+friend()+friend(true)+'</div><h2>'+esc(l.title)+'</h2><p>'+esc(l.story)+'</p><div class="actions">'+btn('voice',ico('voice'),'voice')+btn('mission',step?'Продолжить':'За дело!','yellow')+'</div></section>');
+ page(gameHeader('Урок '+(i+1)+' · '+course.worlds[l.m])+'<section class="panel game intro"><div class="duo">'+friend()+friend(true)+'</div><h3>'+esc(l.job)+'</h3><h2>'+esc(l.title)+'</h2><p>'+esc(l.story)+'</p><div class="actions">'+btn('voice',ico('voice'),'voice')+btn('mission',step?'Продолжить':'За дело!','yellow')+'</div></section>');
  event('mission',()=>run());event('voice',()=>say(l.story));$('#voice').ariaLabel='Послушать';
 }
 function run(home=false){
@@ -389,13 +405,13 @@ function run(home=false){
 function breakScreen(stage){
  const rest=stage===1,l=info(role,lesson);
  const phrase=rest?l.rest:stage===2?l.question:l.notes[0];
- page(gameHeader('Этап '+(stage+1)+' из 4')+'<section class="compact panel game"><div>'+(rest?'🙌':friend(stage===2))+'</div><h2>'+esc(phrase)+'</h2>'+(rest?'':'<p>'+esc(l.notes[stage===0?1:2])+'</p>')+'<div class="actions">'+btn('voice',ico('voice'),'voice')+btn('go','Продолжить','yellow')+'</div></section>');
+ page(gameHeader('Этап '+(stage+1)+' из 4')+'<section class="compact panel game">'+pieces(l,stage+1)+'<div>'+(rest?'🙌':friend(stage===2))+'</div><h2>'+esc(phrase)+'</h2>'+(rest?'':'<p>'+esc(l.notes[stage===0?1:2])+'</p>')+'<div class="actions">'+btn('voice',ico('voice'),'voice')+btn('go','Продолжить','yellow')+'</div></section>');
  event('voice',()=>say(phrase+(rest?'':' '+l.notes[stage===0?1:2])));$('#voice').ariaLabel='Послушать';
  event('go',()=>run());
 }
 function finish(was){
  const n=earned(role,data);
- page(gameHeader('Урок пройден')+'<section class="split"><div class="preview float">'+cat(data.look.skin,was?data.look.toy:n)+'</div><div class="panel"><h2>'+(was?'Отличная работа!':'Новая игрушка!')+'</h2><div class="badge">'+(was?'⭐':toys[n])+'</div><h3>'+(badges(role,data).length===9?'Гриша и Лени дома!':badges(role,data).includes(course.badges[1+info(role,lesson).m])?'🏅 '+course.badges[1+info(role,lesson).m]:'До значка · '+Array.from({length:4},(_,j)=>4*info(role,lesson).m+j).filter(j=>!complete(role,data,j)).length)+'</h3><div class="actions">'+btn('take',was?'Домой':'Взять','yellow')+btn('decorate','В комнату')+btn('recap','Памятка и задание')+btn('material','Повторить')+'</div></div></section>');
+ page(gameHeader('Урок пройден')+'<section class="split"><div class="preview float">'+cat(data.look.skin,was?data.look.toy:n)+'</div><div class="panel">'+pieces(info(role,lesson),4)+'<h2>'+(was?'Отличная работа!':'Новая игрушка!')+'</h2><div class="badge">'+(was?'⭐':toys[n])+'</div><h3>'+(badges(role,data).length===9?'Гриша и Лени дома!':badges(role,data).includes(course.badges[1+info(role,lesson).m])?'🏅 '+course.badges[1+info(role,lesson).m]:'До значка · '+Array.from({length:4},(_,j)=>4*info(role,lesson).m+j).filter(j=>!complete(role,data,j)).length)+'</h3><div class="actions">'+btn('take',was?'Домой':'Взять','yellow')+btn('decorate','В комнату')+btn('recap','Памятка и задание')+btn('material','Повторить')+'</div></div></section>');
  event('recap',()=>recap(lesson));event('decorate',room);event('take',()=>{if(!was)record('look',{skin:data.look.skin,toy:n});hub()});event('material',()=>begin(lesson));
 }
 function room(){

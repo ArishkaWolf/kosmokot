@@ -90,14 +90,14 @@ function dashboard(role,d,i){
 function homeworkURL(role,i){return 'https://arishkawolf.github.io/kosmokot/#'+role+'/home/'+(i+1)}
 function plan(role,i,d){
  const l=info(role,i);let n=0;
- return (window.cabinet?'<p><a class="openLesson" href="#'+role+'/'+i+'" target="_blank" rel="noopener">Открыть урок на этом компьютере</a></p>':'')+'<h3>Модуль '+(l.m+1)+' · '+course.worlds[l.m]+'</h3>'+(window.sources?'<p><a target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/'+window.sources[i]+'">Сценарий, презентация и заготовки</a></p>':'')+'<h1>'+(i+1)+'. '+l.title+'</h1><p><strong>Цель.</strong> '+l.goal+'</p><p><b>00–03 · Встреча.</b> '+l.tip+'</p>'+
+ return (window.cabinet?'<p><a class="openLesson" href="#'+role+'/'+i+'" target="_blank" rel="noopener">Открыть урок на этом компьютере</a></p>':'')+'<h3>Модуль '+(l.m+1)+' · '+course.worlds[l.m]+' · '+esc(l.job)+' '+l.supply+'</h3>'+(window.sources?'<p><a target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/'+window.sources[i]+'">Сценарий, презентация и заготовки</a></p>':'')+'<h1>'+(i+1)+'. '+l.title+'</h1><p><strong>Цель.</strong> '+l.goal+'</p><p><b>00–03 · Встреча.</b> '+l.tip+'</p>'+
  l.stages.map((s,k)=>{
   const tasks=s.tasks.map(t=>{
    const v=d[i+'-'+n++];return '<li>'+(v?.ok?'✓ ':'')+esc(promptText(t))+(answer(t)?' <b>· '+esc(answer(t))+'</b>':'')+'</li>'
   }).join('');
   return '<section><h2>'+times[k]+' · '+s.title+'</h2><p>'+s.guide+'</p><details class="key"><summary>Задания и ориентиры</summary><ol>'+tasks+'</ol></details></section>'+
   (k===1?'<p><b>20–22 · Движение.</b> '+l.rest+'</p>':'')
- }).join('')+'<section><h2>Памятка и домашняя работа</h2><p><a target="_blank" rel="noopener" href="'+homeworkURL(role,i)+'">Открыть домашнюю работу № '+(i+1)+'</a></p><p>'+l.notes.map(esc).join(' ')+'</p><ol>'+l.home.map(t=>'<li>'+esc(promptText(t))+'</li>').join('')+'</ol><p>После урока ребёнок открывает «Домашние задания» и выбирает номер занятия. Три упражнения займут около 5–10 минут. Игра проверяет каждое действие, сохраняет результат первой успешной попытки и разрешает повторить упражнение.</p></section><p><b>43–45 · Итог.</b> '+esc(l.question)+' Что теперь можешь показать без моей помощи? Какой момент повторим? Посмотрите новую игрушку.</p><p><b>Если осталось время.</b> '+l.challenge+'</p>'
+ }).join('')+'<section><h2>Памятка и домашняя работа</h2><p><a target="_blank" rel="noopener" href="'+homeworkURL(role,i)+'">Открыть домашнюю работу № '+(i+1)+'</a></p><p>'+l.notes.map(esc).join(' ')+'</p><ol>'+l.home.map(t=>'<li>'+esc(promptText(t))+'</li>').join('')+'</ol><p>После урока ребёнок открывает «Домашние задания» и выбирает номер занятия. Три упражнения займут около 5–10 минут. Игра проверяет каждое действие, сохраняет результат первой успешной попытки и разрешает повторить упражнение.</p></section><p><b>43–45 · Итог.</b> '+esc(l.question)+' Что теперь можешь показать без моей помощи? Какой момент повторим? Предложите оценить сложность жестом и показать игрушку. Напомните про домашнее задание.</p><p><b>Если осталось время.</b> '+l.challenge+'</p>'
 }
 function teacher(all){
  let p='moon',i=0;

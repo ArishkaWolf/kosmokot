@@ -237,6 +237,11 @@ summary{font-weight:700;cursor:pointer;color:#543aba}
 #task,#task>*{min-width:0;max-width:100%}
 @media(max-width:760px){.pass{gap:4px;font-size:20px;min-width:195px;left:50%;transform:translateX(-50%);margin:0}.pass:enabled:hover{transform:translateX(-50%)}.setting{padding:9px;justify-content:center}#joinBar{font-size:20px}.guests{display:none}.intro .friend{width:95px}}
 @media print{#liveBox,#joinBar{display:none}}
+.pieces{display:flex;align-items:center;justify-content:center;gap:8px;font-size:23px}
+.pieces span{font-size:44px}.pieces i{width:clamp(23px,4vw,48px);height:18px;border-radius:10px;background:#d7d1f6}
+.pieces i.filled{background:#1caa8c}.intro h3{color:#5d42b7}
+.badgeGrid p{font-size:25px;margin-top:8px}
+
 
 
 
