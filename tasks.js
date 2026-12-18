@@ -56,7 +56,7 @@ function renderTask(t,mark,check){
    }
    inspect(bins.size>=20&&far<points.length*.12,'Сотри и замкни круг');
   });
-  return circle?'Зажми кнопку и обведи '+t.a:'Веди мышь с зажатой кнопкой';
+  return circle?'Обведи '+t.a:'Веди мышь с зажатой кнопкой';
  }
  if(t.kind==='order'){
   let a=shuffled(t.items),chosen=[];
@@ -259,7 +259,7 @@ function typingLine(t,mark,check){
  inp.onpaste=inp.ondrop=e=>{e.preventDefault();out.textContent='Напечатай сам по буквам'};
  inp.onbeforeinput=e=>{if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop')e.preventDefault()};
  inp.autofocus=true;inp.focus({preventScroll:true});update();
- return 'Точка означает пробел. Backspace стирает слева.';
+ return 'Точка — пробел.';
 }
 function pointerLab(t,mark){
  const root=$('#task'),scroll=t.mode==='scroll';
@@ -355,7 +355,6 @@ function labKey(t){
  case 'table':return t.values.join(', ')+' · '+({budget:'Расходы',cost:'=B2+B3+B4',costbar:'Столбики',sum:'=B2+B3+B4',bar:'Столбики',line:'Линия',pie:'Круг',sort:'Сортировать ↑',filter:'До 4 ч',find:'B3',prices:'Внести цены',fill:'Внести часы'})[t.mode];
  case 'files':return 'Папки «Фото» и «Видео», затем перенос по типу';
  case 'photo':return 'Сравнить детали и открыть совпадение';
- case 'voiceover':return 'Прослушать пример или свою запись';
  case 'access':return 'Закрытый доступ → '+t.who+' → '+t.access;
  default:return ''
  }
@@ -453,27 +452,7 @@ function workshop(t,mark,check){
    event('editSlide',draw);event('nextSlide',()=>{if(j<2){j++;view()}else draw()})
   }
   draw();setup(()=>{const bad=t.words.findIndex((x,i)=>norm(words[i])!==x||imgs[i]!==t.pics[i]);ok(bad===-1&&seen.size===3,bad===-1?'Покажи все слайды':'Проверь слайд '+(bad+1))});
-  return 'На каждом слайде набери заголовок и выбери значок. Затем нажми «Показ».'
- }
- if(t.kind==='voiceover'){
-  show(sample('«Привет!» · Запись только здесь')+actions(btn('rec','Записать 3 секунды')+btn('example','Пример'))+'<div id="audioLab"></div>');
-  const lab=$('#audioLab');let listened=false;
-  event('example',()=>{say('Привет!');lab.textContent='Пример · Привет!';listened=true});
-  event('rec',async()=>{
-   let stream;
-   try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:true});
-    const stop=()=>stream.getTracks().forEach(x=>x.stop());
-    if(!lab.isConnected||root.inert){stop();return}
-    const recorder=new MediaRecorder(stream);$('#rec').disabled=true;lab.textContent='🔴 Говори';
-    recorder.ondataavailable=e=>{
-     stop();if(!lab.isConnected)return;
-     const audio=new Audio(URL.createObjectURL(e.data));audio.controls=true;audio.onended=()=>{listened=true};lab.replaceChildren(audio);$('#rec').disabled=false
-    };
-    recorder.start();setTimeout(()=>{if(recorder.state==='recording')recorder.stop();stop()},3000)
-   }catch{stream?.getTracks().forEach(x=>x.stop());lab.textContent='Нажми «Пример»'}
-  });
-  setup(()=>ok(listened,'Сначала послушай'));return hint
+  return 'Заголовок, значок, показ.'
  }
  if(t.kind==='film'){
   const opts=filmTools[t.mode],clip=shuffled([...t.seq,...(opts.includes('Без паузы')?['⬛']:[])]),chosen=[],selected=new Set();
@@ -500,7 +479,7 @@ function workshop(t,mark,check){
    audio?.close();busy=false;played=true;if(stage.isConnected)draw()
   });draw();
   setup(()=>ok(!busy&&chosen.map(i=>clip[i]).join('')===t.seq.join('')&&played&&tools.every(x=>selected.has(x)===opts.includes(x)),busy?'Дождись конца':!played?'Нажми «Пуск»':'Проверь кадры и звук'));
-  return 'Ножницы снимают последний кадр. Набери кадры по порядку и запусти.'
+  return '✂ — убрать кадр. ▶ — пуск.'
  }
  if(t.kind==='table'){
   const a=t.values,m=({budget:'fill',cost:'sum',costbar:'bar'})[t.mode]||t.mode,money=m!==t.mode,price=['prices','line'].includes(m),fill=['fill','prices'].includes(m),chart=['line','bar','pie'].includes(m);

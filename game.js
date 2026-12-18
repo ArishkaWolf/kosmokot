@@ -10,9 +10,99 @@ const meeting=(()=>{
   if(!res.ok)throw Error();
   const r=await res.json();if(r.error)throw Error();return r
  }
+ // Only an opaque, one-use turn token is broadcast. It reaches the teacher
+ // inside the existing encrypted live frame. No answers travel on this channel.
+ function controls(c){
+  if(c!==room)return;
+  const topic='realtime:page-'+c.id;
+  const ws=new WebSocket(cloud.url.replace('https:','wss:')+'/realtime/v1/websocket?apikey='+encodeURIComponent(cloud.key)+'&vsn=1.0.0');
+  c.ws=ws;let ref=0;
+  function send(event,payload,channel=topic){
+   if(c===room&&ws.readyState===1)ws.send(JSON.stringify({topic:channel,event,payload,ref:String(++ref),join_ref:'1'}))
+  }
+  c.advance=()=>{if(c.ready&&c.turn)send('broadcast',{type:'broadcast',event:'continue',payload:{turn:c.turn}})};
+  c.confirm=()=>{if(c.ready&&c.turn)send('broadcast',{type:'broadcast',event:'watching',payload:{}})};
+  ws.onopen=()=>send('phx_join',{config:{broadcast:{self:false,ack:false},presence:{enabled:false},postgres_changes:[],private:false}});
+  const pulse=setInterval(()=>send('heartbeat',{},'phoenix'),18000);
+  ws.onmessage=e=>{
+   if(c!==room||c.ws!==ws||typeof e.data!=='string')return;
+   const packet=JSON.parse(e.data);
+   if(packet.topic!==topic)return;
+   if(packet.event==='phx_reply'&&packet.ref==='1'){
+    c.ready=packet.payload.status==='ok';syncButton(c);return
+   }
+   if(packet.event==='broadcast'&&packet.payload.event==='watching'&&!c.host){c.watching=Date.now();syncButton(c)}
+   if(packet.event==='broadcast'&&packet.payload.event==='continue'&&!c.host&&c.turn&&packet.payload.payload?.turn===c.turn){
+    const button=$('.explain .nextPicture');
+    if(button&&c.card===button.closest('.explain')){c.turn=null;button.click()}
+   }
+  };
+  ws.onclose=()=>{
+   clearInterval(pulse);if(c!==room||c.ws!==ws)return;
+   c.ready=false;syncButton(c);setTimeout(()=>controls(c),3500)
+  }
+ }
+ function picture(){
+  const c=room;if(!c||c.host)return;
+  c.watching=Date.now();c.card=$('.explain');c.turn=crypto.randomUUID();
+  syncButton(c)
+ }
+ function syncButton(c){
+  if(c!==room)return;
+  if(!c.host){
+   const b=$('.explain .nextPicture');
+   if(b)b.hidden=!c.manual&&Date.now()-c.watching<5500;
+  }else if($('#advance')){
+   c.confirm?.();
+   $('#advance').hidden=!c.turn||!c.ready;
+   if($('#manualNote'))$('#manualNote').hidden=!c.onBoard||!!(c.ready&&c.turn);
+  }
+ }
+ function highlight(c,f){
+  c.onBoard=f.part!=null;
+  c.turn=c.onBoard?f.turn:null;
+  syncButton(c);
+  const target=f.part!=null?'section[data-part="'+Number(f.part)+'"]':f.step!=null?'li[data-step="'+Number(f.step)+'"]':'';
+  const reader=$('#reader');
+  const current=target&&Number(f.lesson)===c.num-1?reader.querySelector(target):null;
+  reader.querySelectorAll('.reading').forEach(el=>{if(el!==current)el.classList.remove('reading')});
+  current?.classList.add('reading');
+  if(current&&!c.located){
+   c.located=true;
+   if(Number(f.part)>0&&!reader.scrollTop)current.scrollIntoView({block:'start'})
+  }
+  $('#locate').disabled=!current
+ }
+ function classroom(c){
+  const i=c.num-1;
+  $('#monitor').innerHTML='<dialog id="classroom" aria-label="Общий урок"><div class="roomTop"><b>'+names[c.p]+' · № '+c.num+'</b><b id="roomState">Жду подключения</b>'+btn('focusScreen','Увеличить')+btn('closeRoom','Завершить сессию')+'</div><div class="lessonWorkspace"><div class="playerPane"><div class="watchTop"><b id="caption">Ученик входит на свою планету</b><span id="manualNote" hidden>«Дальше» у ученика</span>'+btn('advance','К заданиям →','yellow')+'</div><div id="screen"></div></div><div class="readerPane"><div class="readerTop"><b>Мой текст</b>'+btn('locate','К шагу ученика')+'</div><div id="reader" tabindex="0">'+boards.script(i,false)+'</div></div></div></dialog>';
+  const modal=$('#classroom');
+  $('#advance').hidden=true;$('#locate').disabled=true;
+  const close=()=>{if(c!==room)return;stop();$('#liveState').textContent='Сессия завершена';$('#connect').disabled=false};
+  event('closeRoom',close);
+  modal.oncancel=e=>{e.preventDefault();if(modal.classList.contains('wide'))$('#focusScreen').click()};
+  event('advance',()=>c.advance?.());
+  event('locate',()=>$('#reader .reading')?.scrollIntoView({block:'start'}));
+  event('focusScreen',()=>{
+   const wide=modal.classList.toggle('wide');
+   $('#focusScreen').textContent=wide?'Вернуть текст':'Увеличить'
+  });
+  modal.showModal();
+  c.resize=new ResizeObserver(()=>{if(c===room&&c.frame)fit(c.frame)});
+  c.resize.observe($('#screen'))
+ }
+ function fit(f){
+  const screen=$('#screen'),iframe=screen?.querySelector('iframe');
+  if(!iframe)return;
+  const w=Math.min(1220,Math.max(320,Number(f.width)||1000)),h=Math.max(210,Math.min(2800,Number(f.height)+42));
+  const scale=Math.min(screen.clientWidth/w,screen.clientHeight/h,1.35);
+  Object.assign(iframe.style,{width:w+'px',height:h+'px',transform:'scale('+scale+')',top:Math.max(0,(screen.clientHeight-h*scale)/2)+'px',left:Math.max(0,(screen.clientWidth-w*scale)/2)+'px'})
+ }
  function hide(){offer='';$('#joinBar')?.remove()}
  function stop(send=true){
   const c=room;room=null;hide();next=0;pointer=null;lastEvent='';lastCard=null;
+  c?.resize?.disconnect();c?.ws?.close();$('#classroom')?.close();
+  const nextButton=$('.nextPicture');if(nextButton)nextButton.hidden=false;
   if(c&&send)call('end',c).catch(()=>{});
   if($('#monitor'))$('#monitor').replaceChildren();
  }
@@ -38,7 +128,7 @@ const meeting=(()=>{
     if(!reply.secret||t!==token){hide();return}
     c.key=await keyFor(reply.secret);
     if(t!==token||offer!==c.id)return;
-    room=c;pointer=null;lastEvent='';banner('С учителем','Отключиться',()=>stop());
+    room=c;controls(c);pointer=null;lastEvent='';banner('С учителем','Отключиться',()=>stop());
     begin(c.num-1)
    }catch{hide();next=0}
   })
@@ -58,7 +148,7 @@ const meeting=(()=>{
   copy.querySelectorAll('audio,video,iframe,script,style,object,embed,img').forEach(el=>el.remove());
   copy.querySelectorAll('#drawing path').forEach(el=>el.setAttribute('d',(el.getAttribute('d')||'').replace(/(\.\d)\d+/g,'$1').slice(-26000)));
   const html=copy.outerHTML;
-  return {text:$('.pilot')?.textContent+' · '+lastEvent,html:html.length<45000?html:'<h2>'+esc(card.innerText.slice(0,500))+'</h2>',pointer,width:document.documentElement.clientWidth,height:card.offsetHeight}
+  return {lesson:card.dataset.lesson,part:card.dataset.part,step:card.dataset.step,turn:room.ready&&room.card===card?room.turn:null,text:$('.pilot')?.textContent+(card.dataset.part!=null?' · Картинка '+(Number(card.dataset.part)+1):' · '+lastEvent),html:html.length<45000?html:'<h2>'+esc(card.innerText.slice(0,500))+'</h2>',pointer,width:card.offsetWidth+16,height:card.offsetHeight}
  }
  for(const name of ['pointermove','pointerdown','click','input','contextmenu','wheel'])document.addEventListener(name,e=>{
   if(!room||room.host)return;
@@ -83,7 +173,7 @@ const meeting=(()=>{
   if(c!==room)return;
   const r=await call('send',c,extra);if(c!==room)return;
   if(r.closed){stop(false);return}
-  c.last=raw;c.sent=Date.now();
+  c.last=raw;c.sent=Date.now();c.manual=r.age>9;syncButton(c);
   $('#liveLabel').textContent=r.age>9?'Жду учителя…':'С учителем'
  }
  function safeCard(markup){
@@ -101,16 +191,15 @@ const meeting=(()=>{
   return template.innerHTML
  }
  function display(f){
+  const c=room;highlight(c,f);c.frame=f;
   $('#caption').textContent=f.text;
   const screen=$('#screen');
-  if(!f.html){screen.replaceChildren();screen.style.height='auto';return}
-  if(screen.dataset.width!==String(f.width)){
+  if(!f.html){screen.replaceChildren();delete screen.dataset.width;return}
+  if(!screen.firstChild||screen.dataset.width!==String(f.width)){
    screen.dataset.width=String(f.width);
    screen.innerHTML='<iframe title="Задание ученика" sandbox="" tabindex="-1" referrerpolicy="no-referrer"></iframe>'
   }
-  const iframe=screen.firstChild,w=Math.max(300,Math.min(2200,Number(f.width))),h=Math.max(250,Math.min(2400,Number(f.height)+40)),scale=Math.min(1,screen.clientWidth/w);
-  Object.assign(iframe.style,{width:w+'px',height:h+'px',transform:'scale('+scale+')'});
-  screen.style.height=Math.ceil(h*scale)+'px';
+  const iframe=screen.firstChild;fit(f);
   const css=Array.from(document.styleSheets,s=>Array.from(s.cssRules,r=>r.cssText).join('')).join('');
   const dot=f.pointer?'<b style="position:absolute;z-index:100;background:#e84062;box-shadow:0 0 0 4px white;width:21px;height:21px;border-radius:50%;left:'+Number(f.pointer[0])*100+'%;top:'+Number(f.pointer[1])*100+'%"></b>':'';
   iframe.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';form-action \'none\';base-uri \'none\'"><style>'+css+'body{background:transparent!important;min-height:0}#app{min-height:0;display:block;padding:8px}.game{position:relative;margin:0 auto}</style><main id="app">'+safeCard(f.html).replace(/<\/section>$/,()=>dot+'</section>')+'</main>'
@@ -119,13 +208,14 @@ const meeting=(()=>{
   const r=await call('read',c,{seq:c.seq});if(c!==room)return;
   if(r.closed){stop(false);$('#liveState').textContent='Урок завершён';return}
   $('#liveState').textContent=r.age==null?'Жду подключения ученика':r.age>8?'Связь прервалась · последний кадр':'● Ученик подключён';
+  $('#roomState').textContent=$('#liveState').textContent;
   if(!r.frame)return;
   const buf=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(r.frame.slice(0,16))},c.key,bytes(r.frame.slice(16)));
   if(c!==room)return;
   display(JSON.parse(new TextDecoder().decode(buf)));c.seq=r.seq
  }
  async function open(p,i){
-  const c={p,host:true},secret=encode(crypto.getRandomValues(new Uint8Array(32))),t=token;
+  const c={p,host:true,num:i+1},secret=encode(crypto.getRandomValues(new Uint8Array(32))),t=token;
   const el=$('#connect');el.disabled=true;$('#liveState').textContent='Открываю…';
   try{
    c.key=await keyFor(secret);
@@ -133,11 +223,8 @@ const meeting=(()=>{
    c.id=r.id;
    if(t!==token||!el.isConnected)return;
    room=c;
-   $('#monitor').innerHTML='<div class="actions">'+btn('closeRoom','Завершить сессию')+'</div><h3 id="caption"></h3><div id="screen"></div>';
-   $('#liveState').textContent='Жду подключения ученика';
-   event('closeRoom',()=>{stop();$('#liveState').textContent='Сессия завершена';el.disabled=false});
-   $('#liveBox').scrollIntoView({block:'start'})
-  }catch{if(el.isConnected){$('#liveState').textContent='Не удалось подключиться. Попробуйте ещё раз.';el.disabled=false}}
+   classroom(c);controls(c);$('#liveState').textContent='Жду подключения ученика'
+  }catch{if(room===c)stop();if(el.isConnected){$('#liveState').textContent='Не удалось подключиться. Попробуйте ещё раз.';el.disabled=false}}
  }
  setInterval(async()=>{
   if(local||!token||busy||typeof cloud==='undefined')return;
@@ -145,11 +232,11 @@ const meeting=(()=>{
   try{
    if(!c)await invite();else if(c.host)await read(c);else await transmit(c)
   }catch{
-   if(c===room&&c){const label=$(c.host?'#liveState':'#liveLabel');if(label)label.textContent='Проверяю связь…'}
+   if(c===room&&c){const label=$(c.host?'#roomState':'#liveLabel');if(label)label.textContent='Проверяю связь…';if(!c.host){c.manual=true;syncButton(c)}}
   }finally{busy=false;if(c?.host&&!room&&$('#connect'))$('#connect').disabled=false}
  },360);
  window.addEventListener('pagehide',()=>stop());
- return {open,stop,connected:()=>!!room}
+ return {open,stop,picture,connected:()=>!!room}
 })();
 
 'use strict';
@@ -157,7 +244,7 @@ const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll
 const cloud={"url":"https://xntzeuxcmpxycfwzwipx.supabase.co","key":"sb_publishable_pMY_OUuU7d0aNTEo0llAqg_NaVH9Uf2"};
 const app=$('#app'), local=!cloud, names={moon:'Луна',mars:'Марс'};
 const toys=['','🧸','🪁','⚽','🎸','🛹','🎈','🦄','🪀','🦖','🚁','🎺','🎨','🏆','👑','🎲','🎮','🛼','🎻','🦕','🛸','🥁','🎠','🪩','🚂','🧩','🏎️','💎','🪐','🧁','🚀','🏰','🌈'];
-const icons={home:'<path d="M3 11 12 3 21 11V21H15V14H9V21H3Z"/>',voice:'<path d="M3 9H7L12 4V20L7 15H3Z M16 8Q20 12 16 16M19 4Q26 12 19 20"/>',exit:'<path d="M10 3H3V21H10M8 12H22M16 6L22 12 16 18"/>'};
+const icons={home:'<path d="M3 11 12 3 21 11V21H15V14H9V21H3Z"/>',exit:'<path d="M10 3H3V21H10M8 12H22M16 6L22 12 16 18"/>'};
 const ico=k=>'<svg width="32" height="32" viewBox="0 0 25 25" stroke="currentColor" fill="none" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+icons[k]+'</svg>';
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const btn=(id,label,c='')=>'<button id="'+id+'" class="'+c+'">'+label+'</button>';
@@ -174,14 +261,9 @@ const randStars=Array.from({length:105},(_,i)=>'<i style="left:'+(i*61.545%100)+
 $('.sky').innerHTML=randStars+'<div class="saturn"></div><div class="terrain"></div>';
 let role,token,data={},lesson,step,queue=[],sending=false,poll=null,active=false;
 function page(html,c=''){
- clearInterval(poll); active=false; speechSynthesisSafe()?.cancel();
+ clearInterval(poll); active=false;
  app.className=c; app.innerHTML=html; window.scrollTo(0,0);
  event('send',sendFile);event('exit',logout);event('home',hub);syncLabel();
-}
-function speechSynthesisSafe(){return window.speechSynthesis}
-function say(s){
- if(!speechSynthesisSafe())return;
- speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(s);u.lang='ru-RU';u.rate=.85;speechSynthesis.speak(u)
 }
 function gameHeader(title,back=true){
  return '<header>'+(back?btn('home',ico('home')+'<span>Домой</span>','glass'):'')+'<b class="pilot">'+(data.look?cat(data.look.skin,data.look.toy):'')+title+'</b><span id="sync"></span>'+(role!=='teacher'?btn('send','Скачать прогресс','glass'):'')+btn('exit','Выйти','glass')+'</header>';
@@ -256,7 +338,7 @@ function passport(){
  page(gameHeader('Мои значки · '+got.length+' / 9')+'<section class="panel recap"><div class="duo">'+friend()+friend(true)+'</div><h2>Гриша и Лени</h2><p>Помоги нам вернуться домой! Собери 9 значков.</p><div class="badgeGrid">'+course.badges.map((v,i)=>'<div>'+(got.includes(v)?'🏅':'🔒')+' '+v+(i?' · '+(4*i-3)+'–'+i*4+'<p>'+Array.from({length:4},(_,j)=>{const a=(i-1)*4+j;return complete(role,data,a)?info(role,a).supply:'▫️'}).join(' ')+'</p>':'')+'</div>').join('')+'</div></section>')
 }
 function landing(){
- page('<section class="hero"><div class="lead"><h1>Космокот</h1><h3>В гостях у Гриши и Лени</h3><h2>Выбери планету</h2><div class="routes">'+
+ page('<section class="hero"><div class="lead"><h1>Космокот</h1><h2>Выбери планету</h2><div class="routes">'+
  Object.keys(names).map((p,i)=>btn(p,planet(p)+names[p],'route '+p)).join('')+'</div></div><div class="float">'+cat()+'<div class="duo guests">'+friend()+friend(true)+'</div></div></section><footer>'+(local?'<b>Прогресс на этом устройстве</b>':btn('teacher','Учителю','glass'))+'</footer>','landing');
  if(local)for(const p of Object.keys(names)){
    const saved=JSON.parse(localStorage.getItem('kosmokot:map:local:'+p)||'{}');
@@ -338,8 +420,8 @@ function homeworkList(){
 }
 function recap(i){
  const l=info(role,i),n=homeCount(role,data,i);
- page(gameHeader('Урок '+(i+1))+'<section class="panel recap"><div class="prompt">'+btn('voice',ico('voice'),'voice')+'<h2>'+esc(l.title)+'</h2></div><ul>'+l.notes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><div class="actions">'+btn('allHW','Все задания')+btn('solveHW',n===3?'Повторить':n?'Продолжить · '+n+'/3':'Домашнее задание','yellow')+'</div></section>');
- $('#voice').ariaLabel='Послушать памятку';event('voice',()=>say(l.notes.join(' ')));event('allHW',homeworkList);
+ page(gameHeader('Урок '+(i+1))+'<section class="panel recap"><div class="prompt"><h2>'+esc(l.title)+'</h2></div><ul>'+l.notes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><div class="actions">'+btn('allHW','Все задания')+btn('solveHW',n===3?'Повторить':n?'Продолжить · '+n+'/3':'Домашнее задание','yellow')+'</div></section>');
+ event('allHW',homeworkList);
  event('solveHW',()=>{lesson=i;step=Math.max(0,l.home.findIndex((_,j)=>!data[homeworkKey(i,j)]?.ok));run(true)})
 }
 function homeResult(){
@@ -363,9 +445,14 @@ function mapScreen(){
 }
 function begin(i){
  lesson=i;step=Math.max(0,list(role,i).findIndex((t,n)=>!solved(data,i,n)));
- const l=info(role,i);
- page(gameHeader('Урок '+(i+1)+' · '+course.worlds[l.m])+'<section class="panel game intro"><div class="duo">'+friend()+friend(true)+'</div><h3>'+esc(l.job)+'</h3><h2>'+esc(l.title)+'</h2><p>'+esc(l.story)+'</p><div class="actions">'+btn('voice',ico('voice'),'voice')+btn('mission',step?'Продолжить':'За дело!','yellow')+'</div></section>');
- event('mission',()=>run());event('voice',()=>say(l.story));$('#voice').ariaLabel='Послушать';
+ seePicture(Math.floor(step/3))
+}
+function seePicture(j){
+ const next=step===0?'mission':'go';
+ const l=info(role,lesson);
+ page(gameHeader('Урок '+(lesson+1))+'<section class="panel game explain" data-part="'+j+'" data-lesson="'+lesson+'">'+boards.picture(lesson,j)+'<div class="actions">'+(j?pieces(l,j):'')+btn(next,'Дальше','yellow nextPicture')+'</div></section>');
+ event(next,()=>run());
+ if(typeof meeting!=='undefined')meeting.picture()
 }
 function run(home=false){
  const l=info(role,lesson);
@@ -375,7 +462,7 @@ function run(home=false){
  const stats={ok:false,errors:data[key]?.errors||0,hints:data[key]?.hints||0};
  const was=complete(role,data,lesson);
  let done=false;
- page(gameHeader((lesson+1)+' · '+stages[stage].title)+'<section class="panel game"><div class="meter" aria-label="Ход урока">'+stages.map((s,i)=>'<i class="'+(i<stage?'past':i===stage?'now':'')+'"></i>').join('')+'<b>'+(step+1)+' / '+tasks.length+'</b></div><div class="prompt">'+btn('voice',ico('voice'),'voice')+'<h2>'+esc(t.q)+'</h2></div><div id="task"></div><div class="bar"><span id="status" role="status"></span>'+btn('hint','Подсказка','pale')+btn('check','Проверить','yellow')+'</div></section>');
+ page(gameHeader((lesson+1)+' · '+stages[stage].title)+'<section class="panel game" data-lesson="'+lesson+'" data-step="'+(home?12+step:step)+'"><div class="meter" aria-label="Ход урока">'+stages.map((s,i)=>'<i class="'+(i<stage?'past':i===stage?'now':'')+'"></i>').join('')+'<b>'+(step+1)+' / '+tasks.length+'</b></div><div class="prompt"><h2>'+esc(t.q)+'</h2></div><div id="task"></div><div class="bar"><span id="status" role="status"></span>'+btn('hint','Подсказка','pale')+btn('check','Проверить','yellow')+'</div></section>');
  active=true;
  const status=$('#status'),check=$('#check'),hint=$('#hint');
  const write=()=>{if(!data[key]?.ok)record(key,{...stats})};
@@ -390,7 +477,7 @@ function run(home=false){
    step++;
    if(home){if(step===tasks.length)homeResult();else run(true);return}
    if(step===tasks.length){finish(was);return}
-   if(!stages[stage].tasks.includes(tasks[step]))breakScreen(stage);else run()
+   if(!stages[stage].tasks.includes(tasks[step]))seePicture(stage+1);else run()
   };
   if(['scene','paint','table','film','slides','build'].includes(t.kind)){
    check.insertAdjacentHTML('beforebegin',btn('projectFile','Скачать работу','pale'));
@@ -399,15 +486,7 @@ function run(home=false){
   check.focus({preventScroll:true});check.scrollIntoView({block:'nearest'});
  }
  const help=renderTask(t,mark,check);
- hint.onclick=()=>{stats.hints=Math.min(999,stats.hints+1);write();status.className='';status.textContent=help;say(help)};
- $('#voice').ariaLabel='Послушать';event('voice',()=>say(t.q+' '+(t.a&&['type','copy','search','drill'].includes(t.kind)?t.a:t.file||'')));
-}
-function breakScreen(stage){
- const rest=stage===1,l=info(role,lesson);
- const phrase=rest?l.rest:stage===2?l.question:l.notes[0];
- page(gameHeader('Этап '+(stage+1)+' из 4')+'<section class="compact panel game">'+pieces(l,stage+1)+'<div>'+(rest?'🙌':friend(stage===2))+'</div><h2>'+esc(phrase)+'</h2>'+(rest?'':'<p>'+esc(l.notes[stage===0?1:2])+'</p>')+'<div class="actions">'+btn('voice',ico('voice'),'voice')+btn('go','Продолжить','yellow')+'</div></section>');
- event('voice',()=>say(phrase+(rest?'':' '+l.notes[stage===0?1:2])));$('#voice').ariaLabel='Послушать';
- event('go',()=>run());
+ hint.onclick=()=>{stats.hints=Math.min(999,stats.hints+1);write();status.className='';status.textContent=help};
 }
 function finish(was){
  const n=earned(role,data);
