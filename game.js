@@ -263,10 +263,10 @@ let role,token,data={},lesson,step,queue=[],sending=false,poll=null,active=false
 function page(html,c=''){
  clearInterval(poll); active=false;
  app.className=c; app.innerHTML=html; window.scrollTo(0,0);
- event('send',sendFile);event('exit',logout);event('home',hub);syncLabel();
+ event('send',sendFile);event('exit',previewRoute?()=>window.close():logout);event('home',hub);syncLabel();
 }
 function gameHeader(title,back=true){
- return '<header>'+(back?btn('home',ico('home')+'<span>Домой</span>','glass'):'')+'<b class="pilot">'+(data.look?cat(data.look.skin,data.look.toy):'')+title+'</b><span id="sync"></span>'+(role!=='teacher'?btn('send','Скачать прогресс','glass'):'')+btn('exit','Выйти','glass')+'</header>';
+ return '<header>'+(back?btn('home',ico('home')+'<span>Домой</span>','glass'):'')+'<b class="pilot">'+(data.look?cat(data.look.skin,data.look.toy):'')+title+'</b><span id="sync"></span>'+(previewRoute?'<b>Демо · без сохранения</b>':role!=='teacher'?btn('send','Скачать прогресс','glass'):'')+btn('exit','Выйти','glass')+'</header>';
 }
 function sendFile(){
  if(!names[role])return;
@@ -285,7 +285,7 @@ async function api(body={},tok=token){
 }function syncLabel(){
  const el=$('#sync');if(el)el.textContent=local?'На устройстве':queue.length?(sending?'Сохраняю…':'Жду сеть'):'';
 }
-function record(item,value){
+function record(item,value){if(previewRoute){data[item]={...value,time:Date.now()};return}
  data[item]={...value,time:Date.now()};
  if(local){localStorage.setItem('kosmokot:map:local:'+role,JSON.stringify(data));return}
  queue.push({item,value});localStorage.setItem('kosmokot:map:pending:'+role,JSON.stringify(queue));pump();
@@ -564,7 +564,7 @@ function room(){
 }
 window.addEventListener('hashchange',()=>location.reload());
 (async()=>{
- if(window.planOnly){teacher({moon:{},mars:{}});return}
+ if(launchPreview())return; if(window.planOnly){teacher({moon:{},mars:{}});return}
  const direct=location.hash.slice(1).split('/')[0];
  const saved=!local&&JSON.parse(sessionStorage.getItem('kosmokot:pilot')||'null');
  if(['moon','mars'].includes(direct)&&saved?.p!==direct){login(direct);return}

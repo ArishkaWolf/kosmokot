@@ -326,5 +326,6 @@ body:has(#classroom[open]){overflow:hidden}
 
 
 
+.managePanel{margin:18px 0;padding:20px;background:#f4f1ff;border-radius:20px;min-width:0;container-type:inline-size}.managePanel select{display:block;width:100%;max-width:100%;font:inherit;font-size:21px;padding:12px;border:2px solid #c9c0eb;border-radius:12px;color:#292552;background:white}.managePanel h3{margin:0 0 14px}.managePanel .actions{margin:14px 0}.managePanel #clearResult{background:#972a45;color:white}.managePanel #resetNotice:empty{display:none}
 
 header{flex-wrap:wrap}header #send{font-size:20px;margin-left:auto}header .glass{padding:.5em .7em}@media(max-width:760px){header #send{order:5;font-size:19px;min-height:44px}header #sync{font-size:19px}.pilot{max-width:65%}}

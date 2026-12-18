@@ -1,4 +1,52 @@
 'use strict';
+const previewRoute=location.hash.match(/^#demo\/(moon|mars)\/(lesson|home)\/(\d+)\/(\d+)$/);
+function launchPreview(){
+ if(!previewRoute)return false;
+ const [,pilot,mode,index,num]=previewRoute;
+ role=pilot;lesson=Number(index);step=Number(num);
+ if(!course.routes[role][lesson]||step>=(mode==='home'?3:12))return false;
+ data={look:{skin:role==='moon'?0:3,toy:0}};
+ if(mode==='home')run(true);else if(!step)begin(lesson);else run();
+ return true
+}
+function manageProgress(p,i,getData,redraw){
+ const el=$('#manage');if(!el)return;
+ const tasks=list(p,i),hw=info(p,i).home;
+ const entries=[...tasks,...hw].map((t,j)=>{
+  const home=j>=tasks.length,n=home?j-tasks.length:j;
+  return {label:(home?'Дома ':'Задание ')+(n+1)+' · '+promptText(t),key:home?homeworkKey(i,n):i+'-'+n,path:(home?'home':'lesson')+'/'+i+'/'+n}
+ });
+ const options=entries.map((x,j)=>'<option value="'+j+'">'+esc(x.label)+'</option>').join('');
+ el.innerHTML='<section class="managePanel"><h3>Демо · без сохранения</h3><select id="example" aria-label="Начать демо с задания">'+options+'</select><div class="actions">'+btn('preview','Открыть демо','yellow')+'</div>'+
+ '<details id="resetTools" hidden><summary>Сбросить прогресс</summary><p>Закройте игру ученика. После сброса откройте её заново.</p><select id="scope" aria-label="Что сбросить"><option value="">Выберите результат</option>'+options+'<option value="lesson">Весь урок № '+(i+1)+' и домашнее задание</option><option value="all">Весь прогресс · '+names[p]+'</option></select><div class="actions">'+btn('clearResult','Сбросить…')+'</div></details><p role="status" id="resetNotice"></p></section>';
+ const resetBox=$('#resetTools');
+ if(!window.resetAvailable)window.resetAvailable=fetch(cloud.url+'/rest/v1/rpc/kosmokot_reset',{method:'POST',headers:{apikey:cloud.key,'Content-Type':'application/json'},body:JSON.stringify({session_key:token,pupil:p,target:'status'}),signal:AbortSignal.timeout(10000)}).then(async r=>r.ok&&(await r.json()).error===400).catch(()=>false);
+ window.resetAvailable.then(ok=>{resetBox.hidden=!ok;if(!ok)window.resetAvailable=null});
+ event('preview',()=>window.open(location.pathname+location.search+'#demo/'+p+'/'+entries[$('#example').value].path,'_blank','noopener'));
+ const scope=$('#scope'),note=$('#resetNotice'),submit=$('#clearResult');
+ event('clearResult',async()=>{
+  const v=scope.value;
+  if(!v){note.textContent='Выберите результат.';return}
+  const target=v==='all'?'all':v==='lesson'?'lesson-'+i:entries[v].key;
+  const d=getData()[p];
+  if(entries[v]&&!d[target]){note.textContent='У этого задания нет результата.';return}
+  const msg=names[p]+' · '+(v==='all'?'Все уроки, домашние задания, тренажёр, кот и комната. Код сохранится. Старт с урока № '+(course.prior[p]+1):'Урок № '+(i+1)+' · '+scope.selectedOptions[0].textContent);
+  if(!confirm(msg+'\n\nСбросить выбранное? Отменить в кабинете нельзя.'))return;
+  submit.disabled=true;note.textContent='Проверяю…';
+  try{
+   const r=await fetch(cloud.url+'/rest/v1/rpc/kosmokot_reset',{method:'POST',headers:{apikey:cloud.key,'Content-Type':'application/json'},body:JSON.stringify({session_key:token,pupil:p,target}),signal:AbortSignal.timeout(15000)});
+   const result=await r.json();
+   if(result.error===409){note.textContent='Сначала завершите сессию.';return}
+   if(!r.ok||!Number.isInteger(result.removed))throw Error();
+   const fresh=await api();
+   if(!el.isConnected)return;
+   redraw(fresh);note.textContent=result.removed?'Готово. '+msg:'Нет сохранённых результатов.';scope.value='';
+  }catch{note.textContent='Не удалось проверить сброс. Обновите кабинет и проверьте результат.'}
+  finally{submit.disabled=false}
+ })
+}
+
+'use strict';
 const times=['03–11','11–20','22–32','32–43'];
 const advice={
  mouse:'Левая кнопка выделяет. Два быстрых щелчка открывают файл. Правая кнопка показывает меню.',
@@ -111,14 +159,14 @@ function teacher(all){
   page((docMode?'<header><b>Космокот · Планы уроков</b></header>':gameHeader('Кабинет учителя',false))+
   '<article><div class="actions">'+['moon','mars'].map(k=>btn(k,labelRole(k)+' · '+(docMode?'':earned(k,all[k])+' / ')+course.routes[k].length,k===p?'chosen':'')).join('')+btn('print','Печать')+'</div>'+
   '<details '+(docMode?'open':'')+'><summary>Как провести 45 минут</summary><p>3 минуты на встречу и домашнее задание, 8 на знакомство с темой, 9 на освоение приёма, 2 на обсуждение картинки, 10 на миссию, 11 на собственный проект и 2 на итог. Время включает обсуждение и работу с учителем. Домашнее задание выполняется отдельно.</p><p>Результаты обновляются каждые 12 секунд, пока кабинет открыт. Для проверки выберите планету и урок.</p><p>Понадобятся браузер, русская раскладка, мышь или тачпад, бумага и карандаш. Проверьте масштаб. Читайте вслух. Перед каждой пробой спросите, что изменится, затем предложите проверить и объяснить. На быстрых этапах поменяйтесь ролями или используйте запасное задание. После каждых трёх заданий дайте ребёнку показать один приём без помощи.</p><p>Луна начинает с № 3, Марс с № 4. В первой встрече напомните легенду. На чердаке Гриша и Лени открыли коробку и попали в Интернет. Космокот помогает им собрать 9 значков для возвращения. Первый даётся на старте, следующие восемь за модули. В начале занятия на Луне проверьте пробел, щелчок и меню. На Марсе вспомните кавычки и предложите строку из тренажёра.</p><p>Общая сессия показывает только карточку задания в игре. Для внешних редакторов понадобится отдельная демонстрация окна. Открывайте учебные копии вместе со взрослым, без ввода паролей на глазах у зрителя. Проверка внешнего проекта и устного ответа остаётся за учителем.</p><p>В тренажёре показаны последние результаты для четырёх недавних строк. Точность определяется долей верных вводов, исправления учитываются. Время идёт от первого введённого знака. При повторении сохраняется результат первого выполнения. Нажатие «Подсказка» считается помощью. Устная помощь не учитывается. Смотрите на конкретные затруднения. Если похожая ошибка повторяется, начните следующую встречу с двух коротких проб того же действия.</p><p>«Материал ученику» скачивает обычную веб-страницу с выполненными примерами и рисунками. Откройте её и выберите печать для сохранения в PDF. JSON с деталями проверок оставьте себе.</p></details>'+
-  '<div class="teachergrid"><nav>'+ids.map((id,j)=>btn('plan'+j,(j+1)+'. '+info(p,j).title+'<span class="counts">'+(j<course.prior[p]?' · ранее':'')+'</span>',i===j?'chosen':'')).join('')+'</nav><div>'+(!local&&!docMode?'<section id="liveBox"><div class="actions">'+btn('connect','Открыть сессию · '+names[p]+' · № '+(i+1),'yellow')+'<b id="liveState"></b></div><div id="monitor"></div><p>Ребёнок входит на свою планету и нажимает «Подключиться». Слева будет игра, справа — ваш текст. После обсуждения картинки нажмите «К заданиям». Зелёным в тексте выделены ответы и подсказки для вас.</p></section>':'')+'<details class="prep"><summary>Текст урока и картинки</summary>'+boards.script(i)+'</details><div id="metrics"></div><div id="plan">'+plan(p,i,d)+'</div></div></div><div id="paper"></div></article>','teacher');
+  '<div class="teachergrid"><nav>'+ids.map((id,j)=>btn('plan'+j,(j+1)+'. '+info(p,j).title+'<span class="counts">'+(j<course.prior[p]?' · ранее':'')+'</span>',i===j?'chosen':'')).join('')+'</nav><div>'+(!local&&!docMode?'<section id="liveBox"><div class="actions">'+btn('connect','Открыть сессию · '+names[p]+' · № '+(i+1),'yellow')+'<b id="liveState"></b></div><div id="monitor"></div><p>Ребёнок входит на свою планету и нажимает «Подключиться». Слева будет игра, справа — ваш текст. После обсуждения картинки нажмите «К заданиям». Зелёным в тексте выделены ответы и подсказки для вас.</p></section>':'')+'<div id="manage"></div><details class="prep"><summary>Текст урока и картинки</summary>'+boards.script(i)+'</details><div id="metrics"></div><div id="plan">'+plan(p,i,d)+'</div></div></div><div id="paper"></div></article>','teacher');
   for(const k of ['moon','mars'])event(k,()=>{p=k;i=choose(k);draw()});
   $$('nav button').forEach((el,j)=>el.onclick=()=>{i=j;draw();($('#liveBox')||$('#metrics')).scrollIntoView({block:'start'})});
   event('print',()=>{
    $('#paper').innerHTML='<h2>'+labelRole(p)+'</h2>'+ids.map((_,j)=>'<div class="sheet">'+plan(p,j,d)+'</div>').join('');
    $$('#paper details').forEach(el=>el.open=true);window.print()
   });
-  event('connect',()=>meeting.open(p,i));
+  event('connect',()=>meeting.open(p,i));if(!local)manageProgress(p,i,()=>all,fresh=>{all=fresh;refresh()});
   refresh();
   if(!local&&!docMode)poll=setInterval(async()=>{
    if(document.hidden)return;
